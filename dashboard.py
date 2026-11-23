@@ -47,6 +47,12 @@ with col1:
             shape = "triangle"
         elif attrs.get("type") == "storage" and attrs.get("public"):
             color = "#ff4b4b" # Red for Public Bucket
+        elif attrs.get("type") == "compute":
+            color = "#00aaff" # Blue for EC2
+            shape = "square"
+        elif attrs.get("type") == "database":
+            color = "#ff00ff" # Magenta for Database
+            shape = "database"
             
         net.add_node(node, label=attrs.get("label", node), title=str(attrs), color=color, shape=shape)
         
@@ -83,7 +89,9 @@ with col2:
                     if fixes:
                         st.write("**Suggested Fixes:**")
                         for fix in fixes:
-                            st.info(f"**{fix['issue']}**\n\n**CLI:** `{fix['cli']}`")
+                            st.warning(f"**{fix['issue']}**")
+                            # st.code automatically adds a copy icon!
+                            st.code(fix['cli'], language="bash")
                             
         except nx.NetworkXNoPath:
             pass

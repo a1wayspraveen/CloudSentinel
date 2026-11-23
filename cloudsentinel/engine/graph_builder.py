@@ -62,5 +62,44 @@ def build_graph(snapshot: Snapshot) -> nx.DiGraph:
                 if G.nodes[user_id].get("privileged"):
                     # Attacker connects to open port -> becomes admin user
                     G.add_edge(sg_id, user_id, relation="compromised_credentials", risk="CRITICAL")    
+    # 7. Add Compute Instances (EC2)
+    for instance in snapshot.compute_instances:
+        ec2_id = f"ec2:{instance.instance_id}"
+        G.add_node(ec2_id, type="compute", label=instance.instance_id)
+        
+        # Connect Security Groups to EC2
+        for sg_id in instance.security_group_ids:
+            # Find the matching SG in the snapshot to get its real name
+            for sg in snapshot.security_groups:
+                if sg.group_id == sg_id:
+                    G.add_edge(f"sg:{sg.group_name}", ec2_id, relation="network_to_compute", risk="HIGH")
+
+        # Connect EC2 to IAM Role (Instance Profile)
+        if instance.attached_role_arn:
+            role_name = instance.attached_role_arn.split("/")[-1]
+            role_id = f"role:{role_name}"
+            # Even if the role doesn't exist yet, create the node so we can link to it
+            if role_id not in G.nodes:
+                G.add_node(role_id, type="identity", label=role_name, privileged=True)
+            G.add_edge(ec2_id, role_id, relation="assume_role", risk="CRITICAL")
+
+    # 8. Add Databases (RDS)
+    for db in snapshot.databases:
+        db_id = f"db:{db.db_identifier}"
+        G.add_node(db_id, type="database", label=db.db_identifier)
+        
+        if db.publicly_accessible:
+            G.add_edge("Internet", db_id, relation="public_access", risk="CRITICAL")
+
+    # 9. Add Roles to Graph (if they have admin access, they can reach DBs)
+    for role in snapshot.iam_roles:
+        role_id = f"role:{role.rolename}"
+        G.add_node(role_id, type="identity", label=role.rolename)
+        is_admin = any("AdministratorAccess" in p.get("PolicyArn", "") for p in role.attached_policies)
+        if is_admin:
+            G.nodes[role_id]["privileged"] = True
+            G.nodes[role_id]["label"] += " (Admin)"
+            for db in snapshot.databases:
+                G.add_edge(role_id, f"db:{db.db_identifier}", relation="iam_access", risk="CRITICAL")
 
     return G

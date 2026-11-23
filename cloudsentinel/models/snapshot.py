@@ -56,6 +56,16 @@ class SecurityGroup(BaseModel):
     ingress_rules: list[SecurityGroupRule] = Field(default_factory=list)
     egress_rules: list[SecurityGroupRule] = Field(default_factory=list)
 
+class ComputeInstance(BaseModel):
+    instance_id: str
+    instance_type: str
+    security_group_ids: list[str] = Field(default_factory=list)
+    attached_role_arn: Optional[str] = None
+
+class Database(BaseModel):
+    db_identifier: str
+    engine: str
+    publicly_accessible: bool = False
 
 class SnapshotMetadata(BaseModel):
     account_id: str
@@ -75,3 +85,5 @@ class Snapshot(BaseModel):
     iam_policies: list[IAMPolicy] = Field(default_factory=list)
     s3_buckets: list[S3Bucket] = Field(default_factory=list)
     security_groups: list[SecurityGroup] = Field(default_factory=list)
+    compute_instances: list[ComputeInstance] = Field(default_factory=list)
+    databases: list[Database] = Field(default_factory=list)

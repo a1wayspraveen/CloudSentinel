@@ -39,4 +39,13 @@ def generate_fixes(path: list[str], G: nx.DiGraph) -> list[dict]:
                 "terraform": f'# Remove the aws_iam_user_policy_attachment for AdministratorAccess\n# and attach a scoped policy to the user.'
             })
 
+        # Fix 4: Admin Role attached to Compute
+        if relation == "assume_role":
+            role_name = target.replace("role:", "")
+            fixes.append({
+                "issue": f"Compute instance has admin role '{role_name}' attached.",
+                "cli": f"# Remove the instance profile from the EC2 instance\naws ec2 disassociate-iam-instance-profile --association-id <ASSOCIATION_ID>\n# Or detach the admin policy from the role:\naws iam detach-role-policy --role-name {role_name} --policy-arn arn:aws:iam::aws:policy/AdministratorAccess",
+                "terraform": f"# Change the instance profile attached to the EC2 resource to a least-privilege role."
+            })
+
     return fixes

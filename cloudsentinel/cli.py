@@ -78,7 +78,7 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
     console.print(f"[bold green]Attack Graph built:[/bold green] {G.number_of_nodes()} nodes, {G.number_of_edges()} edges\n")
     
     # Find all paths to our sensitive targets
-    targets = [n for n in G.nodes if G.nodes[n].get("type") == "storage"]
+    targets = [n for n in G.nodes if G.nodes[n].get("type") in ["storage", "database"]]
     
     for target in targets:
         console.print(f"[bold underline]Paths to {target}:[/bold underline]")
