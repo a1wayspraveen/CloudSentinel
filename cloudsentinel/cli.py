@@ -1,0 +1,114 @@
+"""CloudSentinel CLI."""
+from __future__ import annotations
+import logging
+import json
+import networkx as nx
+from cloudsentinel.models.snapshot import Snapshot
+from cloudsentinel.engine.graph_builder import build_graph
+from pathlib import Path
+from typing import Optional
+from cloudsentinel.engine.scoring import score_path
+from cloudsentinel.engine.remediation import generate_fixes
+from networkx.readwrite import json_graph
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from cloudsentinel.config import SNAPSHOT_DIR
+from cloudsentinel.collectors.aws import AWSCollector
+from cloudsentinel.utils.logging import setup_logging
+
+app = typer.Typer(help="CloudSentinel - Cloud Security & Attack-Path Analyzer")
+console = Console()
+
+
+@app.command()
+def scan(
+    region: list[str] = typer.Option(
+        ["us-east-1"], "--region", "-r", help="Region(s) to scan"
+    ),
+    endpoint: Optional[str] = typer.Option(
+        None, "--endpoint", help="Custom endpoint (e.g. LocalStack)"
+    ),
+    profile: Optional[str] = typer.Option(None, "--profile"),
+    out: Optional[Path] = typer.Option(None, "--out", "-o"),
+):
+    """Collect a read-only AWS config snapshot."""
+    setup_logging(logging.INFO)
+    collector = AWSCollector(
+        regions=region, endpoint_url=endpoint, profile=profile
+    )
+    snap = collector.collect()
+
+    out = out or (SNAPSHOT_DIR / f"snapshot-{snap.metadata.account_id}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(snap.model_dump_json(indent=2))
+
+    t = Table(title="Snapshot Summary")
+    t.add_column("Resource")
+    t.add_column("Count", justify="right")
+    for label, items in [
+        ("IAM Users", snap.iam_users),
+        ("IAM Roles", snap.iam_roles),
+        ("IAM Policies", snap.iam_policies),
+        ("S3 Buckets", snap.s3_buckets),
+        ("Security Groups", snap.security_groups),
+    ]:
+        t.add_row(label, str(len(items)))
+    console.print(t)
+    console.print(f"[green]Saved snapshot to {out}[/green]")
+
+
+@app.command()
+def version():
+    """Print version."""
+    console.print("CloudSentinel v0.1.0")
+
+@app.command()
+def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
+    """Build and print the attack-path graph with risk scores."""
+    snap = Snapshot.model_validate_json(file.read_text())
+    G = build_graph(snap)
+        # Save the graph data for the UI to use
+    data = json_graph.node_link_data(G)
+    with open("snapshots/latest_graph.json", "w") as f:
+        json.dump(data, f)
+    
+    console.print(f"[bold green]Attack Graph built:[/bold green] {G.number_of_nodes()} nodes, {G.number_of_edges()} edges\n")
+    
+    # Find all paths to our sensitive targets
+    targets = [n for n in G.nodes if G.nodes[n].get("type") == "storage"]
+    
+    for target in targets:
+        console.print(f"[bold underline]Paths to {target}:[/bold underline]")
+        try:
+            paths = nx.all_simple_paths(G, source="Internet", target=target)
+            for path in paths:
+                # Score the path
+                risk = score_path(path, G)
+                
+                # Color-code the severity
+                color = "red" if risk["severity"] == "CRITICAL" else \
+                        "yellow" if risk["severity"] == "HIGH" else \
+                        "cyan" if risk["severity"] == "MEDIUM" else "dim"
+                
+                # Print the path
+                console.print(f"  [{color}][{risk['severity']}][/] {risk['action']}")
+                console.print(f"    Score: {risk['score']} | Path: " + " -> ".join(path))
+                console.print(f"    Breakdown: {risk['breakdown']}")
+                
+                # Print the fixes
+                fixes = generate_fixes(path, G)
+                if fixes:
+                    console.print(f"    [bold yellow]Suggested Fixes:[/bold yellow]")
+                    for fix in fixes:
+                        console.print(f"      • {fix['issue']}")
+                        console.print(f"        [dim]CLI:[/dim] {fix['cli'].splitlines()[0]}")
+                console.print("")
+                
+        except nx.NetworkXNoPath:
+            console.print("  No paths found.")
+
+if __name__ == "__main__":
+    app()
