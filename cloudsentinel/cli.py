@@ -77,7 +77,8 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
     
     console.print(f"[bold green]Attack Graph built:[/bold green] {G.number_of_nodes()} nodes, {G.number_of_edges()} edges\n")
     
-    # Find all paths to our sensitive targets
+    # Find all paths to our sensitive 
+    highest_score = 0.0
     targets = [n for n in G.nodes if G.nodes[n].get("type") in ["storage", "database"]]
     
     for target in targets:
@@ -87,6 +88,8 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
             for path in paths:
                 # Score the path
                 risk = score_path(path, G)
+                if risk["score"] > highest_score:
+                    highest_score = risk["score"]
                 
                 # Color-code the severity
                 color = "red" if risk["severity"] == "CRITICAL" else \
@@ -109,6 +112,13 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
                 
         except nx.NetworkXNoPath:
             console.print("  No paths found.")
+
+    # CI/CD Gate: Exit with error code 1 if any CRITICAL paths are found
+    if highest_score >= 0.8:
+        console.print(f"\n[bold red]❌ CI/CD CHECK FAILED:[/bold red] Found attack paths with score {highest_score}. Blocking deployment.")
+        raise typer.Exit(code=1)
+    else:
+        console.print(f"\n[bold green]✅ CI/CD CHECK PASSED:[/bold green] No critical attack paths found (Highest: {highest_score}).")
 
 if __name__ == "__main__":
     app()
