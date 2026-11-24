@@ -70,13 +70,32 @@ class Database(BaseModel):
 class SnapshotMetadata(BaseModel):
     account_id: str
     regions: list[str]
-    provider: str = "aws"
+    provider: str = "generic" # was "aws"
     collected_at: str = Field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
     endpoint: Optional[str] = None
     collector_version: str = "0.1.0"
 
+class AzureStorage(BaseModel):
+    name: str
+    account_name: str
+    public_access: bool = False
+
+class AzureServicePrincipal(BaseModel):
+    name: str
+    object_id: str
+    roles: list[str] = Field(default_factory=list)  # e.g. ["Contributor", "Owner"]
+
+class GCPStorage(BaseModel):
+    name: str
+    bucket_location: str
+    public_access: bool = False
+
+class GCPServiceAccount(BaseModel):
+    email: str
+    display_name: str
+    roles: list[str] = Field(default_factory=list)
 
 class Snapshot(BaseModel):
     metadata: SnapshotMetadata
@@ -87,3 +106,8 @@ class Snapshot(BaseModel):
     security_groups: list[SecurityGroup] = Field(default_factory=list)
     compute_instances: list[ComputeInstance] = Field(default_factory=list)
     databases: list[Database] = Field(default_factory=list)
+    #24/11/2026
+    azure_storage: list[AzureStorage] = Field(default_factory=list)
+    azure_principals: list[AzureServicePrincipal] = Field(default_factory=list)
+    gcp_storage: list[GCPStorage] = Field(default_factory=list)
+    gcp_service_accounts: list[GCPServiceAccount] = Field(default_factory=list)

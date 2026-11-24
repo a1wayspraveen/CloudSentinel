@@ -102,4 +102,53 @@ def build_graph(snapshot: Snapshot) -> nx.DiGraph:
             for db in snapshot.databases:
                 G.add_edge(role_id, f"db:{db.db_identifier}", relation="iam_access", risk="CRITICAL")
 
+    # 10. Azure Storage (Blob)
+    for storage in snapshot.azure_storage:
+        az_id = f"azure_blob:{storage.name}"
+        G.add_node(az_id, type="storage", label=storage.name)
+        if storage.public_access:
+            G.add_edge("Internet", az_id, relation="public_access", risk="CRITICAL")
+
+    # 11. Azure Service Principals
+    for sp in snapshot.azure_principals:
+        sp_id = f"azure_sp:{sp.name}"
+        G.add_node(sp_id, type="identity", label=sp.name)
+        
+        # Check for privileged roles (Owner, Contributor)
+        is_priv = any(r in ["Owner", "Contributor"] for r in sp.roles)
+        if is_priv:
+            G.nodes[sp_id]["privileged"] = True
+            G.nodes[sp_id]["label"] += " (Privileged)"
+            
+            # Link to storage
+            for storage in snapshot.azure_storage:
+                az_id = f"azure_blob:{storage.name}"
+                G.add_edge(sp_id, az_id, relation="iam_access", risk="CRITICAL")
+
+    # 12. GCP Storage (Cloud Storage)
+    for storage in snapshot.gcp_storage:
+        gcs_id = f"gcs:{storage.name}"
+        G.add_node(gcs_id, type="storage", label=storage.name)
+        if storage.public_access:
+            G.add_edge("Internet", gcs_id, relation="public_access", risk="CRITICAL")
+
+    # 13. GCP Service Accounts
+    for sa in snapshot.gcp_service_accounts:
+        sa_id = f"gcp_sa:{sa.display_name}"
+        G.add_node(sa_id, type="identity", label=sa.display_name)
+        
+        # Check for privileged roles (Owner, Editor, storage.admin)
+        is_priv = any(
+            r in ["roles/owner", "roles/editor", "roles/storage.admin"] 
+            for r in sa.roles
+        )
+        if is_priv:
+            G.nodes[sa_id]["privileged"] = True
+            G.nodes[sa_id]["label"] += " (Privileged)"
+            
+            # Link to GCP storage
+            for storage in snapshot.gcp_storage:
+                gcs_id = f"gcs:{storage.name}"
+                G.add_edge(sa_id, gcs_id, relation="iam_access", risk="CRITICAL")
+
     return G

@@ -14,7 +14,18 @@ st.title("🛡️ CloudSentinel")
 st.markdown("Cloud Security & Attack-Path Analyzer")
 
 # 2. Load the Snapshot
-snapshot_path = "snapshots/fake-snapshot.json"
+st.sidebar.title("Environment")
+env_choice = st.sidebar.selectbox(
+    "Select Cloud Snapshot",
+    ["AWS (Vulnerable)", "Azure (Vulnerable)", "GCP (Vulnerable)"]
+)
+
+if env_choice == "AWS (Vulnerable)":
+    snapshot_path = "snapshots/fake-snapshot.json"
+elif env_choice == "Azure (Vulnerable)":
+    snapshot_path = "snapshots/fake-azure.json"
+else:
+    snapshot_path = "snapshots/fake-gcp.json"
 try:
     snap = Snapshot.model_validate_json(open(snapshot_path).read())
 except FileNotFoundError:

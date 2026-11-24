@@ -12,14 +12,29 @@ def generate_fixes(path: list[str], G: nx.DiGraph) -> list[dict]:
         edge = G.edges[source, target]
         relation = edge.get("relation")
 
-        # Fix 1: Open S3 Bucket
+        # Fix 1: Public Storage (AWS S3 or Azure Blob)
         if relation == "public_access":
-            bucket_name = target.replace("s3:", "")
-            fixes.append({
-                "issue": f"Bucket '{bucket_name}' allows public access.",
-                "cli": f"aws s3api put-public-access-block --bucket {bucket_name} --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true",
-                "terraform": f'resource "aws_s3_bucket_public_access_block" "{bucket_name}" {{\n  bucket = aws_s3_bucket.{bucket_name}.id\n  block_public_acls = true\n  block_public_policy = true\n  ignore_public_acls = true\n  restrict_public_buckets = true\n}}'
-            })
+            if target.startswith("s3:"):
+                bucket_name = target.replace("s3:", "")
+                fixes.append({
+                    "issue": f"AWS S3 Bucket '{bucket_name}' allows public access.",
+                    "cli": f"aws s3api put-public-access-block --bucket {bucket_name} --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true",
+                    "terraform": f'resource "aws_s3_bucket_public_access_block" "{bucket_name}" {{\n  bucket = aws_s3_bucket.{bucket_name}.id\n  block_public_acls = true\n  block_public_policy = true\n  ignore_public_acls = true\n  restrict_public_buckets = true\n}}'
+                })
+            elif target.startswith("azure_blob:"):
+                blob_name = target.replace("azure_blob:", "")
+                fixes.append({
+                    "issue": f"Azure Blob Container '{blob_name}' allows public access.",
+                    "cli": f"az storage container set-permission --name {blob_name} --account-name prodstorage --public-access off",
+                    "terraform": f'resource "azurerm_storage_container" "{blob_name}" {{\n  name = "{blob_name}"\n  storage_account_name = "prodstorage"\n  container_access_type = "private"\n}}'
+                })
+            elif target.startswith("gcs:"):
+                bucket_name = target.replace("gcs:", "")
+                fixes.append({
+                    "issue": f"GCP Cloud Storage Bucket '{bucket_name}' allows public access.",
+                    "cli": f"gcloud storage buckets update gs://{bucket_name} --no-uniform-bucket-level-access\n# Then remove allUsers and allAuthenticatedUsers from IAM:\ngcloud storage buckets remove-iam-policy-binding gs://{bucket_name} --member=allUsers --role=roles/storage.objectViewer",
+                    "terraform": f'resource "google_storage_bucket_iam_binding" "{bucket_name}_public" {{\n  bucket = google_storage_bucket.{bucket_name}.name\n  role   = "roles/storage.objectViewer"\n  members = []\n}}'
+                })
 
         # Fix 2: Open Security Group (0.0.0.0/0)
         if relation == "open_ingress":
