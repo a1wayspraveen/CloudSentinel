@@ -1,6 +1,7 @@
 """Builds an attack-path graph from a cloud configuration snapshot."""
 from __future__ import annotations
 import networkx as nx
+import json
 from cloudsentinel.models.snapshot import Snapshot
 
 def build_graph(snapshot: Snapshot) -> nx.DiGraph:
@@ -43,15 +44,49 @@ def build_graph(snapshot: Snapshot) -> nx.DiGraph:
                 G.nodes[sg_id]["internet_reachable"] = True
                 G.add_edge("Internet", sg_id, relation="open_ingress", risk="HIGH")
 
-    # 5. Create connections between resources (simulated IAM access)
-    # Link IAM users to storage buckets based on privileges
+        # 5. Create real IAM permissions based on policy documents
+    def can_access(user_policies, resource_arn):
+        """Check if any Allow statement grants access to the target ARN."""
+        for policy in user_policies:
+            doc = policy.get("document", {})
+            statements = doc.get("Statement", [])
+            if isinstance(statements, dict):
+                statements = [statements]  # Handle single-statement policies
+            
+            for stmt in statements:
+                if stmt.get("Effect") != "Allow":
+                    continue
+                actions = stmt.get("Action", [])
+                if isinstance(actions, str):
+                    actions = [actions]
+                
+                # Check if the action is relevant (s3:*, s3:GetObject, etc.)
+                has_s3_action = any(a.startswith("s3:") or a == "*" for a in actions)
+                if not has_s3_action:
+                    continue
+                
+                resources = stmt.get("Resource", [])
+                if isinstance(resources, str):
+                    resources = [resources]
+                
+                # Check if resource matches target ARN or wildcard
+                for res in resources:
+                    if res == "*" or res == resource_arn or (res.endswith("*") and resource_arn.startswith(res[:-1])):
+                        return True
+        return False
+
     for user in snapshot.iam_users:
         user_id = f"user:{user.username}"
-        if G.nodes[user_id].get("privileged"):
-            for bucket in snapshot.s3_buckets:
-                bucket_id = f"s3:{bucket.name}"
-                G.add_edge(user_id, bucket_id, relation="iam_access", risk="MEDIUM")
-
+        # Gather all the user's policies
+        all_policies = user.attached_policies + [
+            {"document": json.loads(p) if isinstance(p, str) else p} 
+            for p in user.inline_policies
+        ]
+        for bucket in snapshot.s3_buckets:
+            bucket_arn = f"arn:aws:s3:::{bucket.name}/*"
+            if can_access(all_policies, bucket_arn):
+                G.add_edge(user_id, f"s3:{bucket.name}", relation="iam_access", risk="MEDIUM")
+        
     # 6. Link internet-reachable compute/network to identities 
     # (Simulating: attacker compromises open port, steals admin credentials)
     for sg in snapshot.security_groups:
