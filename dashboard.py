@@ -1,6 +1,7 @@
 import streamlit as st
 import networkx as nx
 import json
+from datetime import datetime
 from pyvis.network import Network
 import streamlit.components.v1 as components
 from cloudsentinel.engine.graph_builder import build_graph
@@ -17,11 +18,13 @@ st.markdown("Cloud Security & Attack-Path Analyzer")
 st.sidebar.title("Environment")
 env_choice = st.sidebar.selectbox(
     "Select Cloud Snapshot",
-    ["AWS (Vulnerable)", "Azure (Vulnerable)", "GCP (Vulnerable)"]
+    ["AWS (Fake Vulnerable)", "Real AWS Account", "Azure (Vulnerable)", "GCP (Vulnerable)"]
 )
 
-if env_choice == "AWS (Vulnerable)":
+if env_choice == "AWS (Fake Vulnerable)":
     snapshot_path = "snapshots/fake-snapshot.json"
+elif env_choice == "Real AWS Account":
+    snapshot_path = "snapshots/snapshot-240071960302.json" # <-- Your real account ID
 elif env_choice == "Azure (Vulnerable)":
     snapshot_path = "snapshots/fake-azure.json"
 else:
@@ -80,6 +83,8 @@ with col1:
 # 5. Right Sidebar: Threat Details & Remediation
 with col2:
     st.subheader("Findings & Remediation")
+
+    findings = []
     
     targets = [n for n in G.nodes if G.nodes[n].get("type") == "storage"]
     
@@ -91,7 +96,7 @@ with col2:
                 
                 color = "red" if risk["severity"] == "CRITICAL" else "orange" if risk["severity"] == "HIGH" else "blue"
                 
-                with st.expander(f"🚨 {risk['severity']}: Path to {target.replace('s3:', '')}", expanded=True):
+                with st.expander(f"🚨 {risk['severity']}: Path to {target.split(':')[-1]}", expanded=True):
                     st.markdown(f"**Score:** `{risk['score']}`")
                     st.markdown(f"**Path:** `{' -> '.join(path)}`")
                     st.progress(risk['score'])
@@ -101,8 +106,33 @@ with col2:
                         st.write("**Suggested Fixes:**")
                         for fix in fixes:
                             st.warning(f"**{fix['issue']}**")
-                            # st.code automatically adds a copy icon!
                             st.code(fix['cli'], language="bash")
-                            
+                    
+                    # Save this finding to our report list
+                    findings.append({
+                        "target": target,
+                        "severity": risk["severity"],
+                        "score": risk["score"],
+                        "path": path,
+                        "breakdown": risk["breakdown"],
+                        "fixes": fixes
+                    })
+
         except nx.NetworkXNoPath:
             pass
+
+# 6. Download Report Button (outside the columns)
+if findings:
+    report_data = {
+        "generated_at": datetime.now().isoformat(),
+        "snapshot_source": snapshot_path,
+        "total_findings": len(findings),
+        "findings": findings
+    }
+    st.sidebar.divider()
+    st.sidebar.download_button(
+        label="📥 Download JSON Report",
+        data=json.dumps(report_data, indent=2),
+        file_name="cloudsentinel_report.json",
+        mime="application/json"
+    )                    
