@@ -33,4 +33,4 @@ jobs:
         # We use a trick: only AWS has an open SSH port, so only AWS should fail
         # Azure and GCP should pass (because they only have public storage, not a critical chain)
         echo "Scanning ${{ matrix.cloud }}..."
-        cloudsentinel graph snapshots/fake-${{ matrix.cloud }}.json
+        python -m cloudsentinel.cli graph snapshots/fake-${{ matrix.cloud }}.json
