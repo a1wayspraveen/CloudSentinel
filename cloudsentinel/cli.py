@@ -20,6 +20,7 @@ from rich.table import Table
 from cloudsentinel.config import SNAPSHOT_DIR
 from cloudsentinel.collectors.aws import AWSCollector
 from cloudsentinel.utils.logging import setup_logging
+from cloudsentinel.collectors.gcp import GCPCollector
 
 app = typer.Typer(help="CloudSentinel - Cloud Security & Attack-Path Analyzer")
 console = Console()
@@ -61,6 +62,30 @@ def scan(
     console.print(t)
     console.print(f"[green]Saved snapshot to {out}[/green]")
 
+@app.command()
+def scan_gcp(
+    project: str = typer.Option(..., "--project", help="GCP Project ID"),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", help="Output JSON path"),
+):
+    """Collect a read-only GCP config snapshot."""
+    setup_logging(logging.INFO)
+    collector = GCPCollector(project_id=project)
+    snap = collector.collect()
+
+    out = out or (SNAPSHOT_DIR / f"snapshot-{project}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(snap.model_dump_json(indent=2))
+
+    t = Table(title="GCP Snapshot Summary")
+    t.add_column("Resource")
+    t.add_column("Count", justify="right")
+    for label, items in [
+        ("GCS Buckets", snap.gcp_storage),
+        ("Service Accounts", snap.gcp_service_accounts),
+    ]:
+        t.add_row(label, str(len(items)))
+    console.print(t)
+    console.print(f"[green]Saved snapshot to {out}[/green]")
 
 @app.command()
 def version():
