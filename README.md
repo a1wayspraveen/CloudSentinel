@@ -34,6 +34,16 @@ Unlike traditional security scanners that output a flat list of isolated finding
 
 
 
+## 🛡️ Shift-Left Security (CI/CD)
+
+CloudSentinel can run as a pipeline gate. When a CRITICAL attack path is detected, the CLI exits with a non-zero code, blocking the deployment.
+
+**Example CI/CD failure blocking a vulnerable PR:**
+
+
+
+![CI/CD Failure](ci-cd-failed.png)
+
 \## 🚀 Quick Start
 
 

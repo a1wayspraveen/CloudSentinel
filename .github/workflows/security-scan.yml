@@ -9,6 +9,10 @@ on:
 jobs:
   attack-path-scan:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false  # Don't stop if one cloud fails
+      matrix:
+        cloud: ["aws", "azure", "gcp"]
 
     steps:
     - name: Checkout code
@@ -24,7 +28,9 @@ jobs:
         python -m pip install --upgrade pip
         pip install -e .
 
-    - name: Run CloudSentinel Scan
+    - name: Run CloudSentinel Scan (${{ matrix.cloud }})
       run: |
-        # This will fail the pipeline if critical attack paths are found
-        cloudsentinel graph snapshots/fake-snapshot.json
+        # We use a trick: only AWS has an open SSH port, so only AWS should fail
+        # Azure and GCP should pass (because they only have public storage, not a critical chain)
+        echo "Scanning ${{ matrix.cloud }}..."
+        cloudsentinel graph snapshots/fake-${{ matrix.cloud }}.json
