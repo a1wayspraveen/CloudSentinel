@@ -18,6 +18,7 @@ from rich.console import Console
 from rich.table import Table
 
 from cloudsentinel.config import SNAPSHOT_DIR
+from cloudsentinel.collectors.azure import AzureCollector
 from cloudsentinel.collectors.aws import AWSCollector
 from cloudsentinel.utils.logging import setup_logging
 from cloudsentinel.collectors.gcp import GCPCollector
@@ -57,6 +58,31 @@ def scan(
         ("IAM Policies", snap.iam_policies),
         ("S3 Buckets", snap.s3_buckets),
         ("Security Groups", snap.security_groups),
+    ]:
+        t.add_row(label, str(len(items)))
+    console.print(t)
+    console.print(f"[green]Saved snapshot to {out}[/green]")
+
+@app.command()
+def scan_azure(
+    subscription: str = typer.Option(..., "--subscription", help="Azure Subscription ID"),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", help="Output JSON path"),
+):
+    """Collect a read-only Azure config snapshot."""
+    setup_logging(logging.INFO)
+    collector = AzureCollector(subscription_id=subscription)
+    snap = collector.collect()
+
+    out = out or (SNAPSHOT_DIR / f"snapshot-{subscription}.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(snap.model_dump_json(indent=2))
+
+    t = Table(title="Azure Snapshot Summary")
+    t.add_column("Resource")
+    t.add_column("Count", justify="right")
+    for label, items in [
+        ("Blob Containers", snap.azure_storage),
+        ("Service Principals", snap.azure_principals),
     ]:
         t.add_row(label, str(len(items)))
     console.print(t)
