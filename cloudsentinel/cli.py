@@ -3,6 +3,8 @@ from __future__ import annotations
 import logging
 import json
 import networkx as nx
+import subprocess
+from cloudsentinel.engine.remediation import generate_fixes
 from cloudsentinel.models.snapshot import Snapshot
 from cloudsentinel.engine.graph_builder import build_graph
 from pathlib import Path
@@ -119,6 +121,66 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
         raise typer.Exit(code=1)
     else:
         console.print(f"\n[bold green]✅ CI/CD CHECK PASSED:[/bold green] No critical attack paths found (Highest: {highest_score}).")
+
+@app.command()
+def fix(
+    file: Path = typer.Argument(..., help="Path to snapshot JSON"),
+    dry_run: bool = typer.Option(True, "--dry-run/--execute", help="Print commands without running them"),
+    profile: str = typer.Option(None, "--profile", help="AWS profile to use")
+):
+    """Automatically execute remediation commands to break critical attack paths."""
+    setup_logging(logging.INFO)
+    snap = Snapshot.model_validate_json(file.read_text())
+    G = build_graph(snap)
+    
+    targets = [n for n in G.nodes if G.nodes[n].get("type") in ["storage", "database"]]
+    commands_to_run = []
+
+    for target in targets:
+        try:
+            paths = nx.all_simple_paths(G, source="Internet", target=target)
+            for path in paths:
+                risk = score_path(path, G)
+                if risk["severity"] == "CRITICAL":
+                    fixes = generate_fixes(path, G)
+                    for f in fixes:
+                        if "command" in f:
+                            commands_to_run.append(f)
+        except nx.NetworkXNoPath:
+            continue
+
+    if not commands_to_run:
+        console.print("[green]✅ No critical paths found. Nothing to fix![/green]")
+        return
+
+    console.print(f"[bold yellow]Found {len(commands_to_run)} fixes required to break critical paths.[/bold yellow]")
+    
+    # De-duplicate commands
+    seen = set()
+    unique_commands = []
+    for cmd in commands_to_run:
+        cmd_str = " ".join(cmd["command"])
+        if cmd_str not in seen:
+            seen.add(cmd_str)
+            unique_commands.append(cmd)
+
+    for fix in unique_commands:
+        console.print(f"\n[bold]Fixing:[/bold] {fix['issue']}")
+        console.print(f"Running: [cyan]{' '.join(fix['command'])}[/cyan]")
+        
+        if dry_run:
+            console.print("[dim]  (Dry run - skipping execution)[/dim]")
+        else:
+            try:
+                # Add profile if provided
+                cmd = fix["command"]
+                if profile:
+                    cmd.extend(["--profile", profile])
+                
+                subprocess.run(cmd, check=True)
+                console.print("[green]  ✅ Success[/green]")
+            except subprocess.CalledProcessError as e:
+                console.print(f"[red]  ❌ Failed: {e}[/red]")
 
 if __name__ == "__main__":
     app()
