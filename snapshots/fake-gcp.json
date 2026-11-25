@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "account_id": "gcp-project-999",
+    "regions": ["us-central1"],
+    "provider": "gcp",
+    "collected_at": "2026-11-24T12:00:00Z"
+  },
+  "gcp_storage": [
+    {
+      "name": "customer-backups",
+      "bucket_location": "US",
+      "public_access": true
+    }
+  ],
+  "gcp_service_accounts": [
+    {
+      "email": "app-sa@project.iam.gserviceaccount.com",
+      "display_name": "app-sa",
+      "roles": ["roles/owner"]
+    }
+  ]
+}

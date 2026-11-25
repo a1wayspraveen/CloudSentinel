@@ -1,0 +1,99 @@
+{
+  "metadata": {
+    "account_id": "123456789012",
+    "regions": ["us-east-1"],
+    "provider": "aws",
+    "collected_at": "2026-11-20T12:00:00Z"
+  },
+  "iam_users": [
+    {
+      "username": "test-admin",
+      "arn": "arn:aws:iam::123456789012:user/test-admin",
+      "user_id": "AIDA1234567890",
+      "attached_policies": [
+        {
+          "PolicyName": "S3ReadOnly",
+          "PolicyArn": "arn:aws:iam::123456789012:policy/S3ReadOnly"
+        }
+      ],
+      "inline_policies": [],
+      "groups": []
+    }
+  ],
+    "iam_policies": [
+    {
+      "name": "S3ReadOnly",
+      "arn": "arn:aws:iam::123456789012:policy/S3ReadOnly",
+      "document": {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Deny",
+            "Action": ["s3:GetObject", "s3:ListBucket"],
+            "Resource": ["arn:aws:s3:::vulnerable-bucket", "arn:aws:s3:::vulnerable-bucket/*"]
+          }
+        ]
+      },
+      "attachment_count": 1
+    }
+  ],
+  "s3_buckets": [
+    {
+      "name": "vulnerable-bucket",
+      "creation_date": "2023-01-01",
+      "public_access_block": null,
+      "policy": null,
+      "acl": null,
+      "encryption": null,
+      "versioning": null
+    }
+  ],
+  "security_groups": [
+    {
+      "group_id": "sg-1234567890",
+      "group_name": "open-ssh",
+      "vpc_id": "vpc-1234567890",
+      "ingress_rules": [
+        {
+          "protocol": "tcp",
+          "from_port": 22,
+          "to_port": 22,
+          "cidr_blocks": ["0.0.0.0/0"],
+          "ipv6_cidr_blocks": []
+        }
+      ],
+      "egress_rules": []
+    }
+  ],
+    "compute_instances": [
+    {
+      "instance_id": "i-1234567890",
+      "instance_type": "t3.micro",
+      "security_group_ids": ["sg-1234567890"],
+      "attached_role_arn": "arn:aws:iam::123456789012:role/AdminEC2Role"
+    }
+  ],
+  "databases": [
+    {
+      "db_identifier": "prod-customer-data",
+      "engine": "postgres",
+      "publicly_accessible": false
+    }
+  ],
+  "iam_roles": [
+    {
+      "rolename": "AdminEC2Role",
+      "arn": "arn:aws:iam::123456789012:role/AdminEC2Role",
+      "role_id": "AROA1234567890",
+      "assume_role_policy": {},
+      "attached_policies": [
+        {
+          "PolicyName": "AdministratorAccess",
+          "PolicyArn": "arn:aws:iam::aws:policy/AdministratorAccess"
+        }
+      ],
+      "inline_policies": []
+    }
+  ]
+
+}

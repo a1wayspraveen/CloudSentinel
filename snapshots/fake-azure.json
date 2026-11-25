@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "account_id": "azure-sub-12345",
+    "regions": ["eastus"],
+    "provider": "azure",
+    "collected_at": "2026-11-24T12:00:00Z"
+  },
+  "azure_storage": [
+    {
+      "name": "customer-data",
+      "account_name": "prodstorage",
+      "public_access": true
+    }
+  ],
+  "azure_principals": [
+    {
+      "name": "web-app-sp",
+      "object_id": "sp-1111",
+      "roles": ["Owner"]
+    }
+  ]
+}
