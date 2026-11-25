@@ -25,13 +25,40 @@ Unlike traditional security scanners that output a flat list of isolated finding
 \- \*\*Interactive UI\*\*: A Streamlit dashboard with a visual PyVis attack graph and downloadable JSON reports.
 
 
-
 \## 📸 Screenshot
 
 
 
 !\[CloudSentinel Dashboard](Screenshot.png)
 
+
+## 🔥 Why Attack-Path Analysis?
+
+Traditional scanners (like Prowler or ScoutSuite) output a list of isolated findings:
+* "Security group allows 0.0.0.0/0 on port 22" (Medium)
+* "EC2 instance has AdministratorAccess" (Medium)
+* "Database is unencrypted" (Medium)
+
+An engineer might ignore these because they are "just Medium."
+
+**CloudSentinel** connects the dots. It maps the graph and says:
+* `[CRITICAL] Path: Internet -> open-ssh -> EC2 -> AdminRole -> Database`
+* **Action:** Fix the open port *or* detach the admin role to break this specific chain.
+
+## 🛠️ CLI Commands
+
+```bash
+# Scan a live AWS account (read-only)
+cloudsentinel scan --profile cloudsentinel
+
+# Find attack paths and print remediation commands
+cloudsentinel graph snapshots/fake-snapshot.json
+
+# Auto-remediate critical paths (dry-run by default)
+cloudsentinel fix snapshots/fake-snapshot.json
+
+# Launch the interactive UI
+streamlit run dashboard.py
 
 
 ## 🛡️ Shift-Left Security (CI/CD)
