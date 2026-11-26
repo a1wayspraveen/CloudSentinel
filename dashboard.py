@@ -1,5 +1,6 @@
 import streamlit as st
 import networkx as nx
+import time
 import json
 from datetime import datetime
 from pyvis.network import Network
@@ -135,4 +136,69 @@ if findings:
         data=json.dumps(report_data, indent=2),
         file_name="cloudsentinel_report.json",
         mime="application/json"
-    )                    
+    )   
+
+# ==========================================
+# AI SECURITY ASSISTANT (Mock / Local Logic)
+# ==========================================
+
+st.sidebar.divider()
+st.sidebar.subheader("🤖 AI Security Assistant")
+
+# Initialize chat history
+if "messages" not in st.session_state:
+    st.session_state.messages = [
+        {"role": "assistant", "content": "Hi! I'm your AI Security Analyst. Ask me about the critical risks in this environment, or how to fix them."}
+    ]
+
+# Display chat history
+for message in st.session_state.messages:
+    with st.sidebar.chat_message(message["role"]):
+        st.markdown(message["content"])
+
+# Chat input
+if prompt := st.sidebar.chat_input("Ask about your cloud security..."):
+    # Add user message to chat history
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.sidebar.chat_message("user"):
+        st.markdown(prompt)
+
+    # Generate AI Response (Mocked Logic)
+    with st.sidebar.chat_message("assistant"):
+        message_placeholder = st.empty()
+        
+        # Simulate typing
+        response = ""
+        
+        # Basic "AI" logic based on keywords
+        prompt_lower = prompt.lower()
+        
+        if "critical" in prompt_lower or "risk" in prompt_lower or "path" in prompt_lower:
+            response = "Based on my analysis, your highest risk is the multi-hop attack path I found. "
+            response += "An attacker can exploit the open SSH port (`sg:open-ssh`), compromise the EC2 instance (`i-1234567890`), "
+            response += "and steal the Admin IAM role attached to it. With that role, they can read the sensitive database (`prod-customer-data`). "
+            response += "**Recommendation:** Revoke the open 0.0.0.0/0 rule on port 22 immediately, or detach the AdministratorAccess policy from the EC2 role."
+        
+        elif "fix" in prompt_lower or "remediate" in prompt_lower:
+            response = "To break the critical attack paths, you need to run the fixes in the right sidebar. "
+            response += "The most important fix is: `aws ec2 revoke-security-group-ingress --group-name open-ssh --protocol tcp --port 22 --cidr 0.0.0.0/0`. "
+            response += "You can copy the exact commands from the 'Findings & Remediation' panel."
+        
+        elif "s3" in prompt_lower or "bucket" in prompt_lower or "storage" in prompt_lower:
+            response = "You have a publicly exposed storage resource (`s3:vulnerable-bucket`). "
+            response += "Even though it's not the longest attack path, it's a direct exposure because the Public Access Block is disabled. "
+            response += "I recommend running the `aws s3api put-public-access-block` command shown in the findings panel."
+        
+        else:
+            response = "I analyzed the graph and found 3 major findings. "
+            response += "The most critical is the EC2 -> Admin Role -> Database chain (Score: 100/100). "
+            response += "Try asking me: *'What is the most critical risk?'* or *'How do I fix the S3 bucket?'*"
+
+        # Simulate typing effect
+        for chunk in response.split():
+            response_chunk = chunk + " "
+            message_placeholder.markdown(response_chunk)
+            time.sleep(0.05)
+            
+        # Add assistant response to chat history
+        st.session_state.messages.append({"role": "assistant", "content": response})                
