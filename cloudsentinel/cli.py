@@ -12,6 +12,7 @@ from typing import Optional
 from cloudsentinel.engine.scoring import score_path
 from cloudsentinel.engine.remediation import generate_fixes
 from networkx.readwrite import json_graph
+from cloudsentinel.engine.compliance import get_compliance_mapping
 
 import typer
 from rich.console import Console
@@ -159,6 +160,20 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
                     console.print(f"    [bold magenta]MITRE ATT&CK:[/bold magenta]")
                     for t in risk["mitre"]:
                         console.print(f"      - [{t['id']}] {t['name']}: {t['description']}")
+
+                # Print Compliance Mapping
+                compliance_hits = {}
+                for i in range(len(path) - 1):
+                    relation = G.edges[path[i], path[i+1]].get("relation")
+                    if relation and relation in ["open_ingress", "public_access", "iam_access", "assume_role"]:
+                        mapping = get_compliance_mapping(relation)
+                        compliance_hits.update(mapping)
+                
+                if compliance_hits:
+                    console.print(f"    [bold cyan]Compliance Violations:[/bold cyan]")
+                    for framework, control in compliance_hits.items():
+                        if control != "N/A":
+                            console.print(f"      - {framework}: {control}")
                 
                 # Print the fixes
                 fixes = generate_fixes(path, G)
