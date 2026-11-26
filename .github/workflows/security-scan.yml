@@ -29,7 +29,19 @@ jobs:
         pip install -r requirements.txt
         pip install -e .
 
+    - name: Run Security Audit on Dependencies (pip-audit)
+      run: |
+        pip install pip-audit
+        pip-audit -r requirements.txt
+
+    - name: Run Static Code Analysis (bandit)
+      run: |
+        pip install bandit
+        bandit -r cloudsentinel/ -ll
+
     - name: Run CloudSentinel Scan (${{ matrix.cloud }})
       run: |
         echo "Scanning ${{ matrix.cloud }}..."
-        python -m cloudsentinel.cli graph snapshots/fake-${{ matrix.cloud }}.json
+        python -m cloudsentinel-reset
+        pip install -r requirements.txt
+        pip install -e .
