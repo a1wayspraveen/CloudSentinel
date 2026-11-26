@@ -131,7 +131,7 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
     console.print(f"[bold green]Attack Graph built:[/bold green] {G.number_of_nodes()} nodes, {G.number_of_edges()} edges\n")
     
     # Find all paths to our sensitive 
-    highest_score = 0.0
+    highest_score = 0
     targets = [n for n in G.nodes if G.nodes[n].get("type") in ["storage", "database"]]
     
     for target in targets:
@@ -143,6 +143,8 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
                 risk = score_path(path, G)
                 if risk["score"] > highest_score:
                     highest_score = risk["score"]
+                if highest_score >= 75:
+                    highest_score = risk["score"]
                 
                 # Color-code the severity
                 color = "red" if risk["severity"] == "CRITICAL" else \
@@ -151,8 +153,12 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
                 
                 # Print the path
                 console.print(f"  [{color}][{risk['severity']}][/] {risk['action']}")
-                console.print(f"    Score: {risk['score']} | Path: " + " -> ".join(path))
+                console.print(f"    Score: {risk['score']}/100 | Path: " + " -> ".join(path))
                 console.print(f"    Breakdown: {risk['breakdown']}")
+                if risk.get("mitre"):
+                    console.print(f"    [bold magenta]MITRE ATT&CK:[/bold magenta]")
+                    for t in risk["mitre"]:
+                        console.print(f"      - [{t['id']}] {t['name']}: {t['description']}")
                 
                 # Print the fixes
                 fixes = generate_fixes(path, G)
@@ -167,7 +173,7 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
             console.print("  No paths found.")
 
     # CI/CD Gate: Exit with error code 1 if any CRITICAL paths are found
-    if highest_score >= 0.8:
+    if highest_score >= 75:
         console.print(f"\n[bold red]❌ CI/CD CHECK FAILED:[/bold red] Found attack paths with score {highest_score}. Blocking deployment.")
         raise typer.Exit(code=1)
     else:

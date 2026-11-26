@@ -1,65 +1,69 @@
-"""Risk scoring and prioritization for attack paths."""
+"""Advanced 100-point risk scoring and prioritization."""
 from __future__ import annotations
+from cloudsentinel.engine.mitre import get_mitre_technique
 import networkx as nx
 
 def score_path(path: list[str], G: nx.DiGraph) -> dict:
     """
-    Calculate an explainable risk score for a single attack path.
-    Returns a dict with the composite score, severity label, and reasoning.
+    Calculate an explainable 100-point risk score for a single attack path.
     """
     source = path[0]
     target = path[-1]
 
-    # 1. Exposure (0.0 to 1.0)
-    # If the path starts at "Internet", full exposure. Otherwise, lower.
-    exposure = 1.0 if source == "Internet" else 0.5
+    score = 0
+    breakdown = {}
 
-    # 2. Privilege (0.0 to 1.0)
-    # Did the path reach a node marked as "privileged" (e.g., Admin)?
-    # Or is the target itself highly privileged?
-    target_privileged = any(G.nodes[n].get("privileged") for n in path)
-    privilege = 1.0 if target_privileged else 0.4
+    # 1. Public Exposure (+25)
+    if source == "Internet":
+        score += 25
+        breakdown["public_exposure"] = 25
 
-    # 3. Data Sensitivity (0.0 to 1.0)
-    # Is the target a storage bucket or database?
+    # 2. Sensitive Resource (+25)
     target_node = G.nodes[target]
-    is_sensitive = target_node.get("type") in ["storage", "database"]
-    data_sensitivity = 1.0 if is_sensitive else 0.3
+    if target_node.get("type") in ["storage", "database"]:
+        score += 25
+        breakdown["sensitive_resource"] = 25
 
-    # 4. Blast Radius (0.0 to 1.0)
-    # How many other nodes can be reached FROM the target?
-    try:
-        reachable = len(list(nx.descendants(G, target)))
-    except nx.NetworkXError:
-        reachable = 0
-    # Cap at 10 resources for normalization
-    blast_radius = min(reachable / 10.0, 1.0)
+    # 3. Privilege Escalation (+25)
+    # Did the path touch a privileged identity?
+    if any(G.nodes[n].get("privileged") for n in path):
+        score += 25
+        breakdown["privilege_escalation"] = 25
 
-    # Weighted composite score
-    composite = (exposure * 0.35) + (privilege * 0.30) + (data_sensitivity * 0.20) + (blast_radius * 0.15)
+    # 4. Excessive Permissions (+25)
+    # A path longer than 2 hops implies chaining multiple permissions
+    if len(path) > 2:
+        score += 25
+        breakdown["excessive_permissions"] = 25
 
-    # Determine severity label
-    if composite >= 0.8:
+    # Calculate Severity
+    if score >= 75:
         severity = "CRITICAL"
-        action = "Fix IMMEDIATELY. This path allows full compromise of sensitive data."
-    elif composite >= 0.6:
+        action = "Fix IMMEDIATELY. Full compromise path detected."
+    elif score >= 50:
         severity = "HIGH"
-        action = "Fix this sprint. Reachable escalation to privileged resources."
-    elif composite >= 0.4:
+        action = "Fix this sprint. High risk of lateral movement."
+    elif score >= 25:
         severity = "MEDIUM"
-        action = "Schedule for review. Limited exposure or constrained target."
+        action = "Review this quarter."
     else:
         severity = "LOW"
-        action = "Defense-in-depth issue. Not directly exploitable."
+        action = "Defense-in-depth check."
+
+    # 5. MITRE ATT&CK Integration
+    mitre_techniques = []
+    for i in range(len(path) - 1):
+        edge_data = G.edges[path[i], path[i+1]]
+        relation = edge_data.get("relation")
+        if relation:
+            technique = get_mitre_technique(relation)
+            if technique["id"] != "T0000":
+                mitre_techniques.append(technique)
 
     return {
-        "score": round(composite, 2),
+        "score": score,
         "severity": severity,
         "action": action,
-        "breakdown": {
-            "exposure": exposure,
-            "privilege": privilege,
-            "data_sensitivity": data_sensitivity,
-            "blast_radius": blast_radius
-        }
+        "breakdown": breakdown,
+        "mitre": mitre_techniques  # <-- Added MITRE
     }

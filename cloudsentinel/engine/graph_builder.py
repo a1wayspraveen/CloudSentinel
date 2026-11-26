@@ -126,16 +126,32 @@ def build_graph(snapshot: Snapshot) -> nx.DiGraph:
         if db.publicly_accessible:
             G.add_edge("Internet", db_id, relation="public_access", risk="CRITICAL")
 
-    # 9. Add Roles to Graph (if they have admin access, they can reach DBs)
+    # 9. Add Roles to Graph and link to Databases/S3
     for role in snapshot.iam_roles:
         role_id = f"role:{role.rolename}"
         G.add_node(role_id, type="identity", label=role.rolename)
+        
+        # Determine if admin
         is_admin = any("AdministratorAccess" in p.get("PolicyArn", "") for p in role.attached_policies)
         if is_admin:
             G.nodes[role_id]["privileged"] = True
             G.nodes[role_id]["label"] += " (Admin)"
+            # Admins can reach all DBs
             for db in snapshot.databases:
                 G.add_edge(role_id, f"db:{db.db_identifier}", relation="iam_access", risk="CRITICAL")
+            # Admins can reach all S3
+            for bucket in snapshot.s3_buckets:
+                G.add_edge(role_id, f"s3:{bucket.name}", relation="iam_access", risk="CRITICAL")
+        else:
+            # Even if not admin, check if their inline/attached policies allow S3 access
+            all_policies = role.attached_policies + [
+                {"document": json.loads(p) if isinstance(p, str) else p} 
+                for p in role.inline_policies
+            ]
+            for bucket in snapshot.s3_buckets:
+                bucket_arn = f"arn:aws:s3:::{bucket.name}/*"
+                if can_access(all_policies, bucket_arn):
+                    G.add_edge(role_id, f"s3:{bucket.name}", relation="iam_access", risk="MEDIUM")
 
     # 10. Azure Storage (Blob)
     for storage in snapshot.azure_storage:
