@@ -9,6 +9,8 @@ from cloudsentinel.engine.graph_builder import build_graph
 from cloudsentinel.engine.scoring import score_path
 from cloudsentinel.engine.remediation import generate_fixes
 from cloudsentinel.models.snapshot import Snapshot
+import pandas as pd
+from cloudsentinel.engine.history import get_history
 
 # 1. Page Configuration
 st.set_page_config(page_title="CloudSentinel", page_icon="🛡️", layout="wide")
@@ -201,4 +203,22 @@ if prompt := st.sidebar.chat_input("Ask about your cloud security..."):
             time.sleep(0.05)
             
         # Add assistant response to chat history
-        st.session_state.messages.append({"role": "assistant", "content": response})                
+        st.session_state.messages.append({"role": "assistant", "content": response})     
+
+# ==========================================
+# SECURITY POSTURE TREND
+# ==========================================
+st.divider()
+st.subheader("📈 Historical Security Posture")
+
+history_data = get_history(limit=20)
+if history_data:
+    # Convert to a pandas DataFrame for Streamlit charting
+    df = pd.DataFrame(history_data, columns=["Timestamp", "Risk Score", "Critical Paths"])
+    df["Timestamp"] = pd.to_datetime(df["Timestamp"])
+    df.set_index("Timestamp", inplace=True)
+    
+    # Draw the line chart
+    st.line_chart(df["Risk Score"], color="#ff4b4b")
+else:
+    st.info("No historical data yet. Run `cloudsentinel graph` to generate scans.")           

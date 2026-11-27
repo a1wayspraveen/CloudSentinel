@@ -14,6 +14,7 @@ from cloudsentinel.engine.remediation import generate_fixes
 from networkx.readwrite import json_graph
 from cloudsentinel.engine.compliance import get_compliance_mapping
 from cloudsentinel.engine.graph_builder import build_graph, remediate_snapshot
+from cloudsentinel.engine.history import save_scan
 
 import typer
 from rich.console import Console
@@ -136,17 +137,19 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
     highest_score = 0
     targets = [n for n in G.nodes if G.nodes[n].get("type") in ["storage", "database"]]
     
+    critical_count = 0
     for target in targets:
-        console.print(f"[bold underline]Paths to {target}:[/bold underline]")
         try:
             paths = nx.all_simple_paths(G, source="Internet", target=target)
             for path in paths:
-                # Score the path
                 risk = score_path(path, G)
                 if risk["score"] > highest_score:
                     highest_score = risk["score"]
-                if highest_score >= 75:
-                    highest_score = risk["score"]
+                if risk["score"] >= 75:
+                    critical_count += 1
+                
+                    # Save this scan to history
+                    save_scan(snap.metadata.provider, snap.metadata.account_id, highest_score, critical_count)
                 
                 # Color-code the severity
                 color = "red" if risk["severity"] == "CRITICAL" else \
@@ -302,3 +305,27 @@ def simulate(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
     
     reduction = max_score_before - max_score_after
     console.print(f"\n[bold green]Risk Reduced by {reduction} points![/bold green]")
+
+@app.command()
+def history():
+    """Show the historical security posture trend."""
+    from cloudsentinel.engine.history import get_history
+    from rich.table import Table
+    
+    rows = get_history()
+    if not rows:
+        console.print("[yellow]No scan history found. Run 'cloudsentinel graph' first.[/yellow]")
+        return
+        
+    t = Table(title="Security Posture Trend (Last 10 Scans)")
+    t.add_column("Date")
+    t.add_column("Risk Score", justify="right")
+    t.add_column("Critical Paths", justify="right")
+    
+    for ts, score, crit in rows:
+        # Format timestamp to be readable
+        date_str = ts.split("T")[0] + " " + ts.split("T")[1][:5]
+        color = "red" if score >= 75 else "yellow" if score >= 50 else "green"
+        t.add_row(date_str, f"[{color}]{score}[/{color}]", str(crit))
+        
+    console.print(t)
