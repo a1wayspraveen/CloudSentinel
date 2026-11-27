@@ -13,6 +13,7 @@ from cloudsentinel.engine.scoring import score_path
 from cloudsentinel.engine.remediation import generate_fixes
 from networkx.readwrite import json_graph
 from cloudsentinel.engine.compliance import get_compliance_mapping
+from cloudsentinel.engine.graph_builder import build_graph, remediate_snapshot
 
 import typer
 from rich.console import Console
@@ -256,3 +257,48 @@ def fix(
 
 if __name__ == "__main__":
     app()
+
+@app.command()
+def simulate(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
+    """Simulate applying fixes and show the Before vs After risk reduction."""
+    setup_logging(logging.INFO)
+    
+    # 1. Scan the vulnerable snapshot
+    snap_before = Snapshot.model_validate_json(file.read_text())
+    G_before = build_graph(snap_before)
+    
+    # Get the highest score
+    targets = [n for n in G_before.nodes if G_before.nodes[n].get("type") in ["storage", "database"]]
+    max_score_before = 0
+    for target in targets:
+        try:
+            for path in nx.all_simple_paths(G_before, source="Internet", target=target):
+                risk = score_path(path, G_before)
+                if risk["score"] > max_score_before:
+                    max_score_before = risk["score"]
+        except nx.NetworkXNoPath:
+            continue
+
+    # 2. Apply the simulated fixes
+    console.print("[bold yellow]Simulating remediation...[/bold yellow]")
+    snap_after = remediate_snapshot(snap_before)
+    G_after = build_graph(snap_after)
+    
+    # Get the highest score after
+    max_score_after = 0
+    for target in targets:
+        try:
+            for path in nx.all_simple_paths(G_after, source="Internet", target=target):
+                risk = score_path(path, G_after)
+                if risk["score"] > max_score_after:
+                    max_score_after = risk["score"]
+        except nx.NetworkXNoPath:
+            continue
+
+    # 3. Print the Before/After comparison
+    console.print("\n[bold underline]Attack Simulation Results[/bold underline]")
+    console.print(f"Before Remediation: [red]Risk Score {max_score_before}/100[/red]")
+    console.print(f"After Remediation:  [green]Risk Score {max_score_after}/100[/green]")
+    
+    reduction = max_score_before - max_score_after
+    console.print(f"\n[bold green]Risk Reduced by {reduction} points![/bold green]")

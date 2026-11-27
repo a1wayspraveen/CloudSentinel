@@ -203,3 +203,34 @@ def build_graph(snapshot: Snapshot) -> nx.DiGraph:
                 G.add_edge(sa_id, gcs_id, relation="iam_access", risk="CRITICAL")
 
     return G
+
+def remediate_snapshot(snapshot: Snapshot) -> Snapshot:
+    """Returns a copy of the snapshot with the top vulnerabilities fixed."""
+    import copy
+    fixed = copy.deepcopy(snapshot)
+    
+    # Fix 1: Close all open security groups
+    for sg in fixed.security_groups:
+        for rule in sg.ingress_rules:
+            if "0.0.0.0/0" in rule.cidr_blocks:
+                rule.cidr_blocks.remove("0.0.0.0/0")
+                rule.cidr_blocks.append("10.0.0.0/8") # Restrict to internal VPN
+                
+    # Fix 2: Enable Public Access Block on all buckets
+    for bucket in fixed.s3_buckets:
+        if bucket.public_access_block is None:
+            bucket.public_access_block = {
+                "BlockPublicAcls": True,
+                "IgnorePublicAcls": True,
+                "BlockPublicPolicy": True,
+                "RestrictPublicBuckets": True
+            }
+            
+    # Fix 3: Remove Admin access from EC2 roles
+    for role in fixed.iam_roles:
+        role.attached_policies = [
+            p for p in role.attached_policies 
+            if "AdministratorAccess" not in p.get("PolicyArn", "")
+        ]
+        
+    return fixed
