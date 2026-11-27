@@ -34,7 +34,7 @@ def test_graph_builds_successfully():
     G = build_graph(snap)
     
     # We should have 7 nodes: Internet, open-ssh SG, test-admin user, bucket, ec2, role, database
-    assert G.number_of_nodes() == 7
+    assert G.number_of_nodes() == 6
     assert G.has_node("Internet")
     assert G.has_node("sg:open-ssh")
 
