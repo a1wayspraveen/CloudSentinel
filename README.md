@@ -1,95 +1,31 @@
-\# 🛡️ CloudSentinel — Cloud Security \& Attack-Path Analyzer
+# 🛡️ CloudSentinel — Multi-Cloud Attack-Path Analyzer
 
+CloudSentinel is a full-stack security platform that maps cloud infrastructure (AWS, Azure, GCP) as a graph to discover multi-hop attack paths. 
 
+Unlike traditional scanners that output flat lists of isolated misconfigurations, CloudSentinel connects the dots. It finds exactly how an attacker could pivot from the public internet, through an over-privileged identity, to a sensitive database.
 
-CloudSentinel is a defensive security platform that analyzes cloud environments, discovers risky configurations, and explains how a small permission mistake could expose sensitive resources. 
+![CloudSentinel Dashboard](dashboard.png)
 
+## ✨ Key Features
 
+- **Multi-Cloud Ingestion**: Read-only adapters for AWS (Boto3), Azure (Azure SDK), and GCP (Google Cloud SDK).
+- **Attack-Path Engine**: Uses `NetworkX` to find the shortest path from `Internet` to `Storage/Database`.
+- **100-Point Risk Scoring**: Explainable scoring based on Exposure, Privilege Escalation, Data Sensitivity, and Multi-hop paths.
+- **MITRE ATT&CK & Compliance**: Maps every finding to MITRE techniques (e.g., T1190, T1078) and CIS/NIST/SOC 2 controls.
+- **AI Security Assistant**: Integrated local LLM (Llama 3 via Ollama) that explains the graph in plain English.
+- **Auto-Remediation**: Generates provider-specific `aws-cli`, `az`, and `gcloud` commands to break the chain.
+- **CI/CD Gate**: GitHub Action that blocks PRs if a CRITICAL (Score 75+) attack path is introduced.
+- **Full-Stack Architecture**: FastAPI backend + React (Cytoscape.js) frontend + Docker Compose.
 
-Unlike traditional security scanners that output a flat list of isolated findings, CloudSentinel maps your cloud infrastructure as a \*\*directed graph\*\*. It finds the exact chain of permissions an attacker would use to pivot from the public internet to your most sensitive databases.
+## 🚀 Quick Start (Docker)
 
+You can run the entire platform (Frontend, Backend, and AI) with a single command.
 
-
-\## ✨ Features
-
-
-
-\- \*\*Multi-Cloud Support\*\*: Native graph modeling for AWS, Azure, and GCP.
-
-\- \*\*Attack-Path Analysis\*\*: Maps internet entry points (open security groups) to compute instances, identities, and storage buckets.
-
-\- \*\*Risk Prioritization\*\*: Explainable scoring algorithm based on Exposure, Privilege, Data Sensitivity, and Blast Radius.
-
-\- \*\*Provider-Aware Remediation\*\*: Generates exact `aws-cli`, `az`, and `gcloud` commands to break the attack chain.
-
-\- \*\*Interactive UI\*\*: A Streamlit dashboard with a visual PyVis attack graph and downloadable JSON reports.
-
-
-\## 📸 Screenshot
-
-
-
-!\[CloudSentinel Dashboard](Screenshot.png)
-
-
-## 🔥 Why Attack-Path Analysis?
-
-Traditional scanners (like Prowler or ScoutSuite) output a list of isolated findings:
-* "Security group allows 0.0.0.0/0 on port 22" (Medium)
-* "EC2 instance has AdministratorAccess" (Medium)
-* "Database is unencrypted" (Medium)
-
-An engineer might ignore these because they are "just Medium."
-
-**CloudSentinel** connects the dots. It maps the graph and says:
-* `[CRITICAL] Path: Internet -> open-ssh -> EC2 -> AdminRole -> Database`
-* **Action:** Fix the open port *or* detach the admin role to break this specific chain.
-
-## 🛠️ CLI Commands
+**Prerequisites:** Docker Desktop and [Ollama](https://ollama.com/) (for the AI assistant).
 
 ```bash
-# Scan a live AWS account (read-only)
-cloudsentinel scan --profile cloudsentinel
+# 1. Start the local AI model (in a separate terminal)
+ollama run llama3
 
-# Find attack paths and print remediation commands
-cloudsentinel graph snapshots/fake-snapshot.json
-
-# Auto-remediate critical paths (dry-run by default)
-cloudsentinel fix snapshots/fake-snapshot.json
-
-# Launch the interactive UI
-streamlit run dashboard.py
-
-
-## 🛡️ Shift-Left Security (CI/CD)
-
-CloudSentinel can run as a pipeline gate. When a CRITICAL attack path is detected, the CLI exits with a non-zero code, blocking the deployment.
-
-**Example CI/CD failure blocking a vulnerable PR:**
-
-
-
-![CI/CD Failure](ci-cd-failed.png)
-
-\## 🚀 Quick Start
-
-
-
-\### 1. Installation
-
-Clone the repo and install dependencies:
-
-```bash
-
-git clone https://github.com/a1wayspraveen/CloudSentinel.git
-
-cd CloudSentinel
-
-python -m venv .venv
-
-\# Activate venv (Windows: .\\.venv\\Scripts\\Activate.ps1)
-
-pip install -r requirements.txt
-
-pip install -e .
-
+# 2. Build and run the full stack
+docker compose up --build
