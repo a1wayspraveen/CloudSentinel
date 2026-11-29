@@ -1,5 +1,6 @@
 import streamlit as st
 import networkx as nx
+import ollama
 import time
 import json
 from datetime import datetime
@@ -118,6 +119,7 @@ with col2:
                         "score": risk["score"],
                         "path": path,
                         "breakdown": risk["breakdown"],
+                        "mitre": risk.get("mitre", []),  # <-- ADD THIS LINE
                         "fixes": fixes
                     })
 
@@ -141,7 +143,7 @@ if findings:
     )   
 
 # ==========================================
-# AI SECURITY ASSISTANT (Mock / Local Logic)
+# AI SECURITY ASSISTANT (Real Ollama LLM)
 # ==========================================
 
 st.sidebar.divider()
@@ -160,50 +162,51 @@ for message in st.session_state.messages:
 
 # Chat input
 if prompt := st.sidebar.chat_input("Ask about your cloud security..."):
-    # Add user message to chat history
+    # 1. Add user message to chat history and display it
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.sidebar.chat_message("user"):
         st.markdown(prompt)
 
-    # Generate AI Response (Mocked Logic)
+    # 2. Generate AI Response
     with st.sidebar.chat_message("assistant"):
         message_placeholder = st.empty()
-        
-        # Simulate typing
         response = ""
         
-        # Basic "AI" logic based on keywords
-        prompt_lower = prompt.lower()
+        # Build the context to send to the AI
+        context = "You are CloudSentinel, an expert Cloud Security AI. Here is the current security posture:\n"
         
-        if "critical" in prompt_lower or "risk" in prompt_lower or "path" in prompt_lower:
-            response = "Based on my analysis, your highest risk is the multi-hop attack path I found. "
-            response += "An attacker can exploit the open SSH port (`sg:open-ssh`), compromise the EC2 instance (`i-1234567890`), "
-            response += "and steal the Admin IAM role attached to it. With that role, they can read the sensitive database (`prod-customer-data`). "
-            response += "**Recommendation:** Revoke the open 0.0.0.0/0 rule on port 22 immediately, or detach the AdministratorAccess policy from the EC2 role."
-        
-        elif "fix" in prompt_lower or "remediate" in prompt_lower:
-            response = "To break the critical attack paths, you need to run the fixes in the right sidebar. "
-            response += "The most important fix is: `aws ec2 revoke-security-group-ingress --group-name open-ssh --protocol tcp --port 22 --cidr 0.0.0.0/0`. "
-            response += "You can copy the exact commands from the 'Findings & Remediation' panel."
-        
-        elif "s3" in prompt_lower or "bucket" in prompt_lower or "storage" in prompt_lower:
-            response = "You have a publicly exposed storage resource (`s3:vulnerable-bucket`). "
-            response += "Even though it's not the longest attack path, it's a direct exposure because the Public Access Block is disabled. "
-            response += "I recommend running the `aws s3api put-public-access-block` command shown in the findings panel."
-        
+        if 'findings' in locals() and findings:
+            context += f"\nTotal Critical Findings: {len([f for f in findings if f['severity'] == 'CRITICAL'])}\n"
+            for f in findings[:5]: # Send top 5 paths to the AI
+                context += f"- Path: {' -> '.join(f['path'])} | Score: {f['score']}/100 | MITRE: {[m['id'] for m in f['mitre']]}\n"
         else:
-            response = "I analyzed the graph and found 3 major findings. "
-            response += "The most critical is the EC2 -> Admin Role -> Database chain (Score: 100/100). "
-            response += "Try asking me: *'What is the most critical risk?'* or *'How do I fix the S3 bucket?'*"
-
-        # Simulate typing effect
-        for chunk in response.split():
-            response_chunk = chunk + " "
-            message_placeholder.markdown(response_chunk)
-            time.sleep(0.05)
+            context += "No critical attack paths found.\n"
             
-        # Add assistant response to chat history
-        st.session_state.messages.append({"role": "assistant", "content": response})     
+        context += "\nBased on this graph data, answer the user's question. Be concise, professional, and explain the risk in plain English."
+        context += f"\n\nUser: {prompt}"
+
+        try:
+            # Call the local Llama model
+            stream = ollama.chat(
+                model='llama3',
+                messages=[{'role': 'user', 'content': context}],
+                stream=True
+            )
+            
+            # Simulate typing effect
+            for chunk in stream:
+                response += chunk['message']['content']
+                message_placeholder.markdown(response + "▌")
+            
+            message_placeholder.markdown(response)
+            
+        except Exception as e:
+            message_placeholder.error(f"Error connecting to local AI: {e}")
+            response = "I could not connect to the local AI model. Make sure Ollama is running (`ollama run llama3`)."
+            message_placeholder.markdown(response)
+            
+    # 3. Save assistant response to history
+    st.session_state.messages.append({"role": "assistant", "content": response})
 
 # ==========================================
 # SECURITY POSTURE TREND
@@ -221,4 +224,4 @@ if history_data:
     # Draw the line chart
     st.line_chart(df["Risk Score"], color="#ff4b4b")
 else:
-    st.info("No historical data yet. Run `cloudsentinel graph` to generate scans.")           
+    st.info("No historical data yet. Run `cloudsentinel graph` to generate scans.")
