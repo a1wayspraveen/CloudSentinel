@@ -82,7 +82,7 @@ with col1:
     # Generate HTML and display it
     net.save_graph("snapshots/graph.html")
     HtmlFile = open("snapshots/graph.html", 'r', encoding='utf-8')
-    components.html(HtmlFile.read(), height=600)
+    st.iframe(HtmlFile.read(), height=600)
 
 # 5. Right Sidebar: Threat Details & Remediation
 with col2:
@@ -219,7 +219,7 @@ if history_data:
     # Convert to a pandas DataFrame for Streamlit charting
     df = pd.DataFrame(history_data, columns=["Timestamp", "Risk Score", "Critical Paths"])
     df["Timestamp"] = pd.to_datetime(df["Timestamp"])
-    df.set_index("Timestamp", inplace=True)
+    df = df.set_index("Timestamp")
     
     # Draw the line chart
     st.line_chart(df["Risk Score"], color="#ff4b4b")
