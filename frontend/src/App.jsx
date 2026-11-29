@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import AIChat from './AIChat';
 import CytoscapeComponent from 'react-cytoscapejs';
 import './App.css';
 
@@ -94,6 +95,9 @@ function App() {
           </div>
         ))}
       </div>
+
+      {/* Floating Chat Assistant */}
+      <AIChat />
     </div>
   );
 }

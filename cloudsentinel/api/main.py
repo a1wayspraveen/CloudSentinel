@@ -83,11 +83,14 @@ def chat_with_ai(request: ChatRequest):
     if CURRENT_GRAPH is None:
         load_snapshot()
         
-    # Build the context (just like we did in Streamlit)
     context = "You are CloudSentinel, an expert Cloud Security AI. Here is the current security posture:\n"
     findings = get_findings()
-    for f in findings[:5]:
-        context += f"- Path: {' -> '.join(f['path'])} | Score: {f['score']}/100\n"
+    if findings:
+        for f in findings[:5]:
+            context += f"- Path: {' -> '.join(f['path'])} | Score: {f['score']}/100\n"
+    else:
+        context += "No critical attack paths found.\n"
+        
     context += f"\nUser: {request.message}"
 
     try:
@@ -97,4 +100,4 @@ def chat_with_ai(request: ChatRequest):
         )
         return {"response": response['message']['content']}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        return {"response": f"Error connecting to AI: {str(e)}. Make sure Ollama is running."}
