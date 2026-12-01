@@ -56,3 +56,40 @@ def verify_remediation(before: Snapshot, after: Snapshot) -> dict:
         "still_present": list(still_present),
         "success": len(still_present) == 0 and len(introduced) == 0,
     }
+
+def analyze_blast_radius(snapshot: Snapshot, compromised_node_id: str) -> dict:
+    """
+    Analyze what an attacker could reach if a specific resource was compromised.
+    """
+    G = build_graph(snapshot)
+    
+    # Verify the node exists
+    if compromised_node_id not in G.nodes:
+        # Try a fuzzy match in case the user typed a partial name
+        matches = [n for n in G.nodes if compromised_node_id in n]
+        if not matches:
+            return {"error": f"Node '{compromised_node_id}' not found in graph."}
+        compromised_node_id = matches[0]
+    
+    # Find all reachable nodes from the compromised node
+    reachable = nx.descendants(G, compromised_node_id)
+    
+    # Categorize the reachable resources
+    buckets = [n for n in reachable if n.startswith("s3:") or n.startswith("azure_blob:") or n.startswith("gcs:")]
+    databases = [n for n in reachable if n.startswith("db:")]
+    identities = [n for n in reachable if n.startswith("user:") or n.startswith("role:") or n.startswith("azure_sp:") or n.startswith("gcp_sa:")]
+    compute = [n for n in reachable if n.startswith("ec2:")]
+    
+    # Calculate blast radius score (weighted by resource type)
+    blast_score = (len(buckets) * 25) + (len(databases) * 40) + (len(identities) * 15) + (len(compute) * 10)
+    
+    return {
+        "node": compromised_node_id,
+        "total_reachable": len(reachable),
+        "buckets": buckets,
+        "databases": databases,
+        "identities": identities,
+        "compute": compute,
+        "blast_score": min(blast_score, 100),  # Cap at 100
+        "all_reachable": list(reachable),
+    }

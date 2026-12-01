@@ -16,6 +16,7 @@ from cloudsentinel.engine.compliance import get_compliance_mapping
 from cloudsentinel.engine.graph_builder import build_graph, remediate_snapshot
 from cloudsentinel.engine.history import save_scan
 from cloudsentinel.engine.verification import verify_remediation
+from cloudsentinel.engine.verification import verify_remediation, analyze_blast_radius
 
 import typer
 from rich.console import Console
@@ -376,3 +377,52 @@ def verify(
     else:
         console.print("[bold red]❌ VERIFICATION FAILED: Critical attack paths still exist or new regressions were introduced.[/bold red]")
         raise typer.Exit(code=1)
+
+@app.command()
+def blast_radius(
+    file: Path = typer.Argument(..., help="Path to snapshot JSON"),
+    node: str = typer.Argument(..., help="Node ID to compromise (e.g., 'ec2:i-1234567890' or 'role:AdminEC2Role')"),
+):
+    """Analyze the blast radius if a specific resource is compromised."""
+    setup_logging(logging.INFO)
+    snap = Snapshot.model_validate_json(file.read_text())
+    
+    console.print(f"[bold]💥 Analyzing blast radius for: {node}[/bold]\n")
+    report = analyze_blast_radius(snap, node)
+    
+    if "error" in report:
+        console.print(f"[red]{report['error']}[/red]")
+        return
+    
+    # Print summary
+    console.print(f"[bold]Compromised Node:[/bold] {report['node']}")
+    console.print(f"[bold]Total Reachable Resources:[/bold] {report['total_reachable']}")
+    console.print(f"[bold red]Blast Radius Score: {report['blast_score']}/100[/bold red]\n")
+    
+    # Print categorized findings
+    if report["buckets"]:
+        console.print(f"[bold red]📦 Accessible Storage ({len(report['buckets'])}):[/bold red]")
+        for b in report["buckets"]:
+            console.print(f"   - {b}")
+        console.print()
+    
+    if report["databases"]:
+        console.print(f"[bold red]🗄️  Accessible Databases ({len(report['databases'])}):[/bold red]")
+        for d in report["databases"]:
+            console.print(f"   - {d}")
+        console.print()
+    
+    if report["identities"]:
+        console.print(f"[bold yellow]👤 Accessible Identities ({len(report['identities'])}):[/bold yellow]")
+        for i in report["identities"]:
+            console.print(f"   - {i}")
+        console.print()
+    
+    if report["compute"]:
+        console.print(f"[bold cyan]💻 Accessible Compute ({len(report['compute'])}):[/bold cyan]")
+        for c in report["compute"]:
+            console.print(f"   - {c}")
+        console.print()
+    
+    if report["total_reachable"] == 0:
+        console.print("[green]✅ No forward-reachable resources. Blast radius is limited.[/green]")
