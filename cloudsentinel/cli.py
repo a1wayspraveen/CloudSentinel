@@ -17,6 +17,7 @@ from cloudsentinel.engine.graph_builder import build_graph, remediate_snapshot
 from cloudsentinel.engine.history import save_scan
 from cloudsentinel.engine.verification import verify_remediation
 from cloudsentinel.engine.verification import verify_remediation, analyze_blast_radius
+from cloudsentinel.engine.verification import verify_remediation, analyze_blast_radius, detect_drift
 
 import typer
 from rich.console import Console
@@ -426,3 +427,57 @@ def blast_radius(
     
     if report["total_reachable"] == 0:
         console.print("[green]✅ No forward-reachable resources. Blast radius is limited.[/green]")
+
+@app.command()
+def drift(
+    before_file: Path = typer.Argument(..., help="Path to older snapshot JSON"),
+    after_file: Path = typer.Argument(..., help="Path to newer snapshot JSON"),
+):
+    """Detect configuration drift between two cloud snapshots."""
+    setup_logging(logging.INFO)
+    snap_before = Snapshot.model_validate_json(before_file.read_text())
+    snap_after = Snapshot.model_validate_json(after_file.read_text())
+    
+    console.print("[bold]🔬 Detecting configuration drift...[/bold]\n")
+    report = detect_drift(snap_before, snap_after)
+    
+    # Summary
+    console.print(f"[bold]New Resources Added:[/bold] {len(report['new_nodes'])}")
+    console.print(f"[bold]Resources Removed:[/bold] {len(report['removed_nodes'])}")
+    console.print(f"[bold]New Permissions (Edges):[/bold] {len(report['new_edges'])}")
+    console.print(f"[bold]Removed Permissions (Edges):[/bold] {len(report['removed_edges'])}\n")
+    
+    # Dangerous new edges (highest priority)
+    if report["dangerous_new_edges"]:
+        console.print("[bold red]🚨 DANGEROUS NEW PERMISSIONS DETECTED:[/bold red]")
+        for e in report["dangerous_new_edges"]:
+            console.print(f"   [{e['risk']}] {e['source']} → {e['target']} ({e['relation']})")
+        console.print()
+    
+    # New nodes
+    if report["new_nodes"]:
+        console.print("[bold yellow]➕ Newly Added Resources:[/bold yellow]")
+        for n in report["new_nodes"]:
+            console.print(f"   - {n}")
+        console.print()
+    
+    # Removed nodes
+    if report["removed_nodes"]:
+        console.print("[bold green]➖ Removed Resources:[/bold green]")
+        for n in report["removed_nodes"]:
+            console.print(f"   - {n}")
+        console.print()
+    
+    # Removed edges
+    if report["removed_edges"]:
+        console.print("[bold green]🔒 Removed Permissions (Good!):[/bold green]")
+        for e in report["removed_edges"]:
+            console.print(f"   - {e[0]} → {e[1]}")
+        console.print()
+    
+    # Final verdict
+    if report["dangerous_new_edges"]:
+        console.print("[bold red]❌ DRIFT ALERT: New dangerous permissions were added. Review immediately.[/bold red]")
+        raise typer.Exit(code=1)
+    else:
+        console.print("[bold green]✅ No dangerous drift detected.[/bold green]")

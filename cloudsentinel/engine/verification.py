@@ -93,3 +93,44 @@ def analyze_blast_radius(snapshot: Snapshot, compromised_node_id: str) -> dict:
         "blast_score": min(blast_score, 100),  # Cap at 100
         "all_reachable": list(reachable),
     }
+
+def detect_drift(before: Snapshot, after: Snapshot) -> dict:
+    """Compare two snapshots and identify configuration drift."""
+    G_before = build_graph(before)
+    G_after = build_graph(after)
+    
+    # Compare nodes
+    nodes_before = set(G_before.nodes)
+    nodes_after = set(G_after.nodes)
+    
+    new_nodes = nodes_after - nodes_before
+    removed_nodes = nodes_before - nodes_after
+    
+    # Compare edges (permissions)
+    edges_before = set(G_before.edges)
+    edges_after = set(G_after.edges)
+    
+    new_edges = edges_after - edges_before
+    removed_edges = edges_before - edges_after
+    
+    # Identify which new edges create dangerous new permissions
+    dangerous_new_edges = []
+    for edge in new_edges:
+        source, target = edge
+        attrs = G_after[source][target]
+        relation = attrs.get("relation", "unknown")
+        if relation in ["iam_access", "public_access", "open_ingress", "assume_role"]:
+            dangerous_new_edges.append({
+                "source": source,
+                "target": target,
+                "relation": relation,
+                "risk": attrs.get("risk", "unknown")
+            })
+    
+    return {
+        "new_nodes": list(new_nodes),
+        "removed_nodes": list(removed_nodes),
+        "new_edges": list(new_edges),
+        "removed_edges": list(removed_edges),
+        "dangerous_new_edges": dangerous_new_edges,
+    }
