@@ -76,22 +76,37 @@ def get_findings():
 
 class ChatRequest(BaseModel):
     message: str
+    manager_mode: bool = False
 
 @app.post("/api/chat")
 def chat_with_ai(request: ChatRequest):
     """Takes a user message, sends it to Ollama with graph context, and returns the AI response."""
     if CURRENT_GRAPH is None:
         load_snapshot()
-        
-    context = "You are CloudSentinel, an expert Cloud Security AI. Here is the current security posture:\n"
+    
     findings = get_findings()
-    if findings:
-        for f in findings[:5]:
-            context += f"- Path: {' -> '.join(f['path'])} | Score: {f['score']}/100\n"
+    
+    if request.manager_mode:
+        # Manager Mode: non-technical, business-focused
+        context = (
+            "You are CloudSentinel, an AI assistant explaining cloud security risks to a non-technical business manager. "
+            "Do NOT mention CLI commands, JSON, IAM, or technical terms. "
+            "Focus on business impact: data breaches, customer trust, financial loss, regulatory issues. "
+            "Explain the risk in 3-4 sentences and recommend the single highest-priority action in plain English.\n\n"
+            "Current security findings:\n"
+        )
+        for f in findings[:3]:
+            context += f"- A '{f['severity']}' risk exists that could expose sensitive data\n"
+        context += f"\nManager's question: {request.message}"
     else:
-        context += "No critical attack paths found.\n"
-        
-    context += f"\nUser: {request.message}"
+        # Technical Mode: engineer-focused
+        context = "You are CloudSentinel, an expert Cloud Security AI. Here is the current security posture:\n"
+        if findings:
+            for f in findings[:5]:
+                context += f"- Path: {' -> '.join(f['path'])} | Score: {f['score']}/100 | MITRE: {[m['id'] for m in f['mitre']]}\n"
+        else:
+            context += "No critical attack paths found.\n"
+        context += f"\nUser: {request.message}"
 
     try:
         response = ollama.chat(

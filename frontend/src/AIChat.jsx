@@ -8,6 +8,7 @@ function AIChat() {
   ]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [managerMode, setManagerMode] = useState(false);
 
   const sendMessage = async () => {
     if (!input.trim()) return;
@@ -18,7 +19,7 @@ function AIChat() {
     setLoading(true);
 
     try {
-      const res = await axios.post('http://localhost:8000/api/chat', { message: input });
+      const res = await axios.post('http://localhost:8000/api/chat', { message: input, manager_mode: managerMode });
       setMessages((prev) => [...prev, { role: 'assistant', content: res.data.response }]);
     } catch (err) {
             console.error("Error fetching data:", err);
@@ -36,9 +37,20 @@ function AIChat() {
       {/* Chat Window */}
       {isOpen && (
         <div style={{ width: '350px', height: '500px', backgroundColor: '#1e1e1e', border: '1px solid #444', borderRadius: '10px', display: 'flex', flexDirection: 'column', marginBottom: '10px', boxShadow: '0 4px 12px rgba(0,0,0,0.5)' }}>
-          <div style={{ padding: '15px', borderBottom: '1px solid #444', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ padding: '15px', borderBottom: '1px solid #444', fontWeight: 'bold', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span>🤖 AI Security Analyst</span>
-            <span style={{ cursor: 'pointer', color: '#ff4b4b' }} onClick={() => setIsOpen(false)}>✖</span>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <label style={{ fontSize: '11px', cursor: 'pointer', color: '#aaa' }}>
+                <input 
+                  type="checkbox" 
+                  checked={managerMode} 
+                  onChange={(e) => setManagerMode(e.target.checked)}
+                  style={{ marginRight: '5px' }}
+                />
+                Manager Mode
+              </label>
+              <span style={{ cursor: 'pointer', color: '#ff4b4b' }} onClick={() => setIsOpen(false)}>✖</span>
+            </div>
           </div>
           
           <div style={{ flex: 1, padding: '15px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
