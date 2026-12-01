@@ -12,11 +12,39 @@ from cloudsentinel.engine.remediation import generate_fixes
 from cloudsentinel.models.snapshot import Snapshot
 import pandas as pd
 from cloudsentinel.engine.history import get_history
+from cloudsentinel.engine.auth import authenticate, has_permission, log_action, get_audit_log
 
 # 1. Page Configuration
 st.set_page_config(page_title="CloudSentinel", page_icon="🛡️", layout="wide")
 st.title("🛡️ CloudSentinel")
 st.markdown("Cloud Security & Attack-Path Analyzer")
+
+# --- AUTHENTICATION GATE ---
+if "user" not in st.session_state:
+    st.session_state.user = None
+
+if st.session_state.user is None:
+    st.sidebar.warning("🔒 Please log in to continue")
+    username = st.sidebar.text_input("Username")
+    password = st.sidebar.text_input("Password", type="password")
+    
+    if st.sidebar.button("Login"):
+        user = authenticate(username, password)
+        if user:
+            st.session_state.user = user
+            log_action(username, "login", "User logged in")
+            st.rerun()
+        else:
+            st.sidebar.error("Invalid credentials")
+    st.stop()  # Blocks the rest of the app from loading
+
+# If we get here, the user is logged in
+user = st.session_state.user
+st.sidebar.success(f"👤 {user['username']} ({user['role']})")
+if st.sidebar.button("Logout"):
+    log_action(user['username'], "logout", "User logged out")
+    st.session_state.user = None
+    st.rerun()
 
 # 2. Load the Snapshot
 st.sidebar.title("Environment")
@@ -225,3 +253,20 @@ if history_data:
     st.line_chart(df["Risk Score"], color="#ff4b4b")
 else:
     st.info("No historical data yet. Run `cloudsentinel graph` to generate scans.")
+
+# ==========================================
+# AUDIT LOG
+# ==========================================
+st.divider()
+st.subheader("📋 Security Audit Log")
+
+if has_permission(user['role'], "manage_users"):
+    logs = get_audit_log(limit=20)
+    if logs:
+        import pandas as pd
+        df_logs = pd.DataFrame(logs, columns=["Timestamp", "User", "Action", "Details"])
+        st.dataframe(df_logs, use_container_width=True)
+    else:
+        st.info("No audit events recorded yet.")
+else:
+    st.info("Audit log is only visible to Administrators.")

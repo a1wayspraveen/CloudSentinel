@@ -18,6 +18,7 @@ from cloudsentinel.engine.history import save_scan
 from cloudsentinel.engine.verification import verify_remediation
 from cloudsentinel.engine.verification import verify_remediation, analyze_blast_radius
 from cloudsentinel.engine.verification import verify_remediation, analyze_blast_radius, detect_drift
+from cloudsentinel.engine.auth import has_permission, log_action, authenticate
 
 import typer
 from rich.console import Console
@@ -204,10 +205,27 @@ def graph(file: Path = typer.Argument(..., help="Path to snapshot JSON")):
 @app.command()
 def fix(
     file: Path = typer.Argument(..., help="Path to snapshot JSON"),
-    dry_run: bool = typer.Option(True, "--dry-run/--execute", help="Print commands without running them"),
-    profile: str = typer.Option(None, "--profile", help="AWS profile to use")
+    dry_run: bool = typer.Option(
+        True, "--dry-run/--execute", help="Print commands without running them"
+    ),
+    profile: Optional[str] = typer.Option(None, "--profile", help="AWS profile to use"),
 ):
     """Automatically execute remediation commands to break critical attack paths."""
+    # Require authentication for fix operations
+    username = typer.prompt("Username")
+    password = typer.prompt("Password", hide_input=True)
+    user = authenticate(username, password)
+
+    if not user:
+        console.print("[red]❌ Invalid credentials.[/red]")
+        raise typer.Exit(code=1)
+
+    if not has_permission(user["role"], "fix"):
+        console.print(f"[red]❌ Role '{user['role']}' is not authorized to perform remediation.[/red]")
+        log_action(username, "fix_denied", "Insufficient permissions")
+        raise typer.Exit(code=1)
+
+    log_action(username, "fix_started", f"Running fix on {file}")
     setup_logging(logging.INFO)
     snap = Snapshot.model_validate_json(file.read_text())
     G = build_graph(snap)
