@@ -15,6 +15,7 @@ from networkx.readwrite import json_graph
 from cloudsentinel.engine.compliance import get_compliance_mapping
 from cloudsentinel.engine.graph_builder import build_graph, remediate_snapshot
 from cloudsentinel.engine.history import save_scan
+from cloudsentinel.engine.verification import verify_remediation
 
 import typer
 from rich.console import Console
@@ -329,3 +330,49 @@ def history():
         t.add_row(date_str, f"[{color}]{score}[/{color}]", str(crit))
         
     console.print(t)
+
+@app.command()
+def verify(
+    before_file: Path = typer.Argument(..., help="Path to the vulnerable snapshot JSON"),
+    after_file: Path = typer.Argument(..., help="Path to the snapshot JSON taken after remediation"),
+):
+    """Verify that remediation actually resolved the attack paths."""
+    setup_logging(logging.INFO)
+    
+    snap_before = Snapshot.model_validate_json(before_file.read_text())
+    snap_after = Snapshot.model_validate_json(after_file.read_text())
+    
+    console.print("[bold]🔍 Running Attack Path Regression Test...[/bold]\n")
+    report = verify_remediation(snap_before, snap_after)
+    
+    # Print summary
+    console.print(f"[bold]Before Remediation:[/bold] {report['before_count']} critical paths (Max Score: {report['max_score_before']})")
+    console.print(f"[bold]After Remediation:[/bold]  {report['after_count']} critical paths (Max Score: {report['max_score_after']})\n")
+    
+    # Print resolved paths
+    if report["resolved"]:
+        console.print("[bold green]✅ Resolved Paths:[/bold green]")
+        for p in report["resolved"]:
+            console.print(f"   - {p}")
+        console.print()
+    
+    # Print paths that are still present
+    if report["still_present"]:
+        console.print("[bold yellow]⚠️  Paths Still Present:[/bold yellow]")
+        for p in report["still_present"]:
+            console.print(f"   - {p}")
+        console.print()
+    
+    # Print newly introduced paths (regressions)
+    if report["introduced"]:
+        console.print("[bold red]❌ NEW Regressions Introduced:[/bold red]")
+        for p in report["introduced"]:
+            console.print(f"   - {p}")
+        console.print()
+    
+    # Final verdict
+    if report["success"]:
+        console.print("[bold green]🎉 VERIFICATION PASSED: All critical attack paths have been resolved![/bold green]")
+    else:
+        console.print("[bold red]❌ VERIFICATION FAILED: Critical attack paths still exist or new regressions were introduced.[/bold red]")
+        raise typer.Exit(code=1)
