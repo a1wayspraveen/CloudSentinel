@@ -70,10 +70,13 @@ except FileNotFoundError:
 # 3. Build the Graph
 G = build_graph(snap)
 
-# 4. Setup UI Columns
-col1, col2 = st.columns([2, 1])
+# Initialize findings list globally so the AI and Download button can access it
+findings = []
 
-with col1:
+# 4. TABS
+tab1, tab2, tab3, tab4 = st.tabs(["🗺️ Attack Graph", "🔍 Investigate", "🔬 Drift Detection", "📋 Audit Log"])
+
+with tab1:
     st.subheader("Attack Graph")
     st.write("Hover over nodes to see details. Click and drag to explore.")
     
@@ -82,77 +85,122 @@ with col1:
     
     # Add nodes with colors based on type/risk
     for node, attrs in G.nodes(data=True):
-        color = "#97c2fc" # Default blue
+        color = "#97c2fc"
         shape = "dot"
-        
         if attrs.get("type") == "entry_point":
-            color = "#ff4b4b" # Red for Internet
-            shape = "star"
+            color = "#ff4b4b"; shape = "star"
         elif attrs.get("type") == "identity" and attrs.get("privileged"):
-            color = "#ff9900" # Orange for Admin
-            shape = "triangle"
+            color = "#ff9900"; shape = "triangle"
         elif attrs.get("type") == "storage" and attrs.get("public"):
-            color = "#ff4b4b" # Red for Public Bucket
+            color = "#ff4b4b"
         elif attrs.get("type") == "compute":
-            color = "#00aaff" # Blue for EC2
-            shape = "square"
+            color = "#00aaff"; shape = "square"
         elif attrs.get("type") == "database":
-            color = "#ff00ff" # Magenta for Database
-            shape = "database"
-            
+            color = "#ff00ff"; shape = "database"
         net.add_node(node, label=attrs.get("label", node), title=str(attrs), color=color, shape=shape)
-        
-    # Add edges
+    
     for source, target, attrs in G.edges(data=True):
         edge_color = "#ff4b4b" if attrs.get("risk") == "CRITICAL" else "#ffffff"
         net.add_edge(source, target, title=attrs.get("relation", ""), color=edge_color, arrows="to")
-
-    # Generate HTML and display it
+    
     net.save_graph("snapshots/graph.html")
     HtmlFile = open("snapshots/graph.html", 'r', encoding='utf-8')
-    st.iframe(HtmlFile.read(), height=600)
+    components.html(HtmlFile.read(), height=600)
 
-# 5. Right Sidebar: Threat Details & Remediation
-with col2:
-    st.subheader("Findings & Remediation")
-
-    findings = []
+with tab2:
+    st.subheader("🔍 Investigate Findings")
+    st.write("Filter and drill into specific findings.")
     
-    targets = [n for n in G.nodes if G.nodes[n].get("type") == "storage"]
+    # Severity filter
+    severity_filter = st.selectbox("Filter by severity", ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"])
+    
+    # Find all paths
+    targets = [n for n in G.nodes if G.nodes[n].get("type") in ["storage", "database"]]
+    filtered_findings = []
     
     for target in targets:
         try:
-            paths = nx.all_simple_paths(G, source="Internet", target=target)
-            for path in paths:
+            for path in nx.all_simple_paths(G, source="Internet", target=target):
                 risk = score_path(path, G)
-                
-                color = "red" if risk["severity"] == "CRITICAL" else "orange" if risk["severity"] == "HIGH" else "blue"
-                
-                with st.expander(f"🚨 {risk['severity']}: Path to {target.split(':')[-1]}", expanded=True):
-                    st.markdown(f"**Score:** `{risk['score']}`")
-                    st.markdown(f"**Path:** `{' -> '.join(path)}`")
-                    st.progress(risk['score'])
-                    
-                    fixes = generate_fixes(path, G)
-                    if fixes:
-                        st.write("**Suggested Fixes:**")
-                        for fix in fixes:
-                            st.warning(f"**{fix['issue']}**")
-                            st.code(fix['cli'], language="bash")
-                    
-                    # Save this finding to our report list
-                    findings.append({
-                        "target": target,
-                        "severity": risk["severity"],
-                        "score": risk["score"],
-                        "path": path,
-                        "breakdown": risk["breakdown"],
-                        "mitre": risk.get("mitre", []),  # <-- ADD THIS LINE
-                        "fixes": fixes
-                    })
-
+                if severity_filter == "ALL" or risk["severity"] == severity_filter:
+                    filtered_findings.append({"path": path, "risk": risk, "target": target})
         except nx.NetworkXNoPath:
-            pass
+            continue
+    
+    st.write(f"**{len(filtered_findings)} findings match this filter.**")
+    
+    for f in filtered_findings:
+        fixes = generate_fixes(f["path"], G)
+        
+        # Save to global findings for the AI and download button
+        findings.append({
+            "target": f["target"],
+            "severity": f["risk"]["severity"],
+            "score": f["risk"]["score"],
+            "path": f["path"],
+            "breakdown": f["risk"]["breakdown"],
+            "mitre": f["risk"].get("mitre", []),
+            "fixes": fixes
+        })
+
+        with st.expander(f"[{f['risk']['severity']}] {' → '.join(f['path'])}"):
+            st.markdown(f"**Score:** {f['risk']['score']}/100")
+            st.progress(f['risk']['score'] / 100)
+            
+            st.markdown("**MITRE ATT&CK:**")
+            for t in f['risk'].get('mitre', []):
+                st.markdown(f"- `{t['id']}` {t['name']}")
+            
+            for fix in fixes:
+                st.warning(f"**{fix['issue']}**")
+                st.code(fix['cli'], language="bash")
+
+with tab3:
+    st.subheader("🔬 Drift Detection")
+    st.write("Compare two snapshots to see what changed.")
+    
+    from cloudsentinel.engine.verification import detect_drift
+    import os
+    
+    snapshot_files = sorted([f for f in os.listdir("snapshots") if f.endswith(".json") and not f.startswith("snapshot-") and not f.startswith("latest")])
+    
+    if len(snapshot_files) >= 2:
+        col_a, col_b = st.columns(2)
+        with col_a:
+            before_sel = st.selectbox("Before:", snapshot_files, index=0)
+        with col_b:
+            after_sel = st.selectbox("After:", snapshot_files, index=len(snapshot_files)-1)
+        
+        if st.button("Run Drift Analysis"):
+            snap_before = Snapshot.model_validate_json(open(f"snapshots/{before_sel}").read())
+            snap_after = Snapshot.model_validate_json(open(f"snapshots/{after_sel}").read())
+            report = detect_drift(snap_before, snap_after)
+            
+            st.write(f"**New Resources:** {len(report['new_nodes'])}")
+            st.write(f"**New Permissions:** {len(report['new_edges'])}")
+            st.write(f"**Removed Permissions:** {len(report['removed_edges'])}")
+            
+            if report["dangerous_new_edges"]:
+                st.error("🚨 DANGEROUS NEW PERMISSIONS DETECTED")
+                for e in report["dangerous_new_edges"]:
+                    st.write(f"- [{e['risk']}] {e['source']} → {e['target']} ({e['relation']})")
+            else:
+                st.success("✅ No dangerous drift detected.")
+    else:
+        st.info("Need at least 2 snapshot files to compare.")
+
+with tab4:
+    st.subheader("📋 Security Audit Log")
+    if has_permission(user['role'], "manage_users"):
+        logs = get_audit_log(limit=50)
+        if logs:
+            import pandas as pd
+            df_logs = pd.DataFrame(logs, columns=["Timestamp", "User", "Action", "Details"])
+            st.dataframe(df_logs, use_container_width=True)
+        else:
+            st.info("No audit events recorded yet.")
+    else:
+        st.warning("Audit log is only visible to Administrators.")
 
 # 6. Download Report Button (outside the columns)
 if findings:
@@ -235,38 +283,3 @@ if prompt := st.sidebar.chat_input("Ask about your cloud security..."):
             
     # 3. Save assistant response to history
     st.session_state.messages.append({"role": "assistant", "content": response})
-
-# ==========================================
-# SECURITY POSTURE TREND
-# ==========================================
-st.divider()
-st.subheader("📈 Historical Security Posture")
-
-history_data = get_history(limit=20)
-if history_data:
-    # Convert to a pandas DataFrame for Streamlit charting
-    df = pd.DataFrame(history_data, columns=["Timestamp", "Risk Score", "Critical Paths"])
-    df["Timestamp"] = pd.to_datetime(df["Timestamp"])
-    df = df.set_index("Timestamp")
-    
-    # Draw the line chart
-    st.line_chart(df["Risk Score"], color="#ff4b4b")
-else:
-    st.info("No historical data yet. Run `cloudsentinel graph` to generate scans.")
-
-# ==========================================
-# AUDIT LOG
-# ==========================================
-st.divider()
-st.subheader("📋 Security Audit Log")
-
-if has_permission(user['role'], "manage_users"):
-    logs = get_audit_log(limit=20)
-    if logs:
-        import pandas as pd
-        df_logs = pd.DataFrame(logs, columns=["Timestamp", "User", "Action", "Details"])
-        st.dataframe(df_logs, use_container_width=True)
-    else:
-        st.info("No audit events recorded yet.")
-else:
-    st.info("Audit log is only visible to Administrators.")
