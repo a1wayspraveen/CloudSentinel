@@ -1,5 +1,9 @@
 # 🛡️ CloudSentinel — Multi-Cloud Attack-Path Analyzer
 
+![Version](https://img.shields.io/badge/version-3.0.0-blue)
+![Python](https://img.shields.io/badge/python-3.11+-green)
+![Docker](https://img.shields.io/badge/docker-ready-blue)
+
 CloudSentinel is a full-stack security platform that maps cloud infrastructure (AWS, Azure, GCP) as a graph to discover multi-hop attack paths. 
 
 Unlike traditional scanners that output flat lists of isolated misconfigurations, CloudSentinel connects the dots. It finds exactly how an attacker could pivot from the public internet, through an over-privileged identity, to a sensitive database.
@@ -8,14 +12,15 @@ Unlike traditional scanners that output flat lists of isolated misconfigurations
 
 ## ✨ Key Features
 
-- **Multi-Cloud Ingestion**: Read-only adapters for AWS (Boto3), Azure (Azure SDK), and GCP (Google Cloud SDK).
-- **Attack-Path Engine**: Uses `NetworkX` to find the shortest path from `Internet` to `Storage/Database`.
-- **100-Point Risk Scoring**: Explainable scoring based on Exposure, Privilege Escalation, Data Sensitivity, and Multi-hop paths.
-- **MITRE ATT&CK & Compliance**: Maps every finding to MITRE techniques (e.g., T1190, T1078) and CIS/NIST/SOC 2 controls.
-- **AI Security Assistant**: Integrated local LLM (Llama 3 via Ollama) that explains the graph in plain English.
-- **Auto-Remediation**: Generates provider-specific `aws-cli`, `az`, and `gcloud` commands to break the chain.
+- **Multi-Cloud Ingestion**: Read-only adapters for AWS, Azure, and GCP.
+- **Attack-Path Engine**: Uses `NetworkX` to find the shortest path from `Internet` to sensitive resources.
+- **100-Point Risk Scoring**: Explainable scoring mapped to MITRE ATT&CK and CIS/NIST/SOC 2.
+- **Regression Testing**: `cloudsentinel verify` proves that a remediation actually eliminated the attack path.
+- **Blast Radius Analysis**: `cloudsentinel blast-radius` shows the impact of a compromised resource.
+- **Drift Detection**: `cloudsentinel drift` catches new attack paths introduced by configuration changes.
+- **AI Assistant (with Manager Mode)**: A local LLM that explains findings to both engineers and business managers.
+- **Enterprise RBAC & Audit Logs**: Role-based access control (Admin/Analyst/Viewer) with full audit trails.
 - **CI/CD Gate**: GitHub Action that blocks PRs if a CRITICAL (Score 75+) attack path is introduced.
-- **Full-Stack Architecture**: FastAPI backend + React (Cytoscape.js) frontend + Docker Compose.
 
 ## 🚀 Quick Start (Docker)
 
