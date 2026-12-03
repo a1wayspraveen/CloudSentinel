@@ -17,6 +17,8 @@ from contextlib import asynccontextmanager
 from cloudsentinel.engine.database import init_db
 from cloudsentinel.engine.auth import create_user
 from sqlalchemy.exc import IntegrityError
+from cloudsentinel.tasks import run_scan_task
+from celery.result import AsyncResult
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -91,6 +93,31 @@ def get_findings():
     findings.sort(key=lambda x: x["score"], reverse=True)
     return findings
 
+from pydantic import BaseModel
+
+class ScanRequest(BaseModel):
+    snapshot_path: str
+
+@app.post("/api/scan/async")
+def start_scan_async(request: ScanRequest):
+    """Start a background scan. Returns a job_id immediately."""
+    task = run_scan_task.delay(request.snapshot_path)
+    return {"job_id": task.id, "status": "queued"}
+
+
+@app.get("/api/scan/status/{job_id}")
+def get_scan_status(job_id: str):
+    """Check the status of a background scan."""
+    task = AsyncResult(job_id, app=run_scan_task.app)
+    if task.state == "PENDING":
+        return {"job_id": job_id, "status": "pending"}
+    elif task.state == "PROGRESS":
+        return {"job_id": job_id, "status": "running", "meta": task.info}
+    elif task.state == "SUCCESS":
+        return {"job_id": job_id, "status": "complete", "result": task.result}
+    elif task.state == "FAILURE":
+        return {"job_id": job_id, "status": "failed", "error": str(task.info)}
+    return {"job_id": job_id, "status": task.state}
 class ChatRequest(BaseModel):
     message: str
     manager_mode: bool = False
