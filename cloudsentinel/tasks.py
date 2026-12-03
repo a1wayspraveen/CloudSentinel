@@ -74,3 +74,29 @@ def run_scan_task(self, snapshot_path: str) -> dict:
         "total_findings": len(findings),
         "findings": findings,
     }
+
+from celery.schedules import crontab
+
+# Automated schedule: run a scan every hour
+celery_app.conf.beat_schedule = {
+    "hourly-scan": {
+        "task": "cloudsentinel.tasks.scheduled_scan",
+        "schedule": crontab(minute=0),  # Every hour on the hour
+    },
+    # Uncomment for a quick test: run every 30 seconds
+    # "test-scan": {
+    #     "task": "cloudsentinel.tasks.scheduled_scan",
+    #     "schedule": 30.0,
+    # },
+}
+
+
+@celery_app.task
+def scheduled_scan():
+    """Scheduled task: run a scan of the default snapshot."""
+    from pathlib import Path
+    default_snapshot = Path("snapshots/fake-snapshot.json")
+    if default_snapshot.exists():
+        result = run_scan_task.apply(args=[str(default_snapshot)]).get()
+        return f"Scheduled scan complete: {result.get('critical_paths', 0)} critical paths"
+    return "No snapshot found to scan."

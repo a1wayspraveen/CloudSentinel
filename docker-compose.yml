@@ -58,6 +58,21 @@ services:
       redis:
         condition: service_healthy
 
+  beat:
+    build: .
+    command: celery -A cloudsentinel.tasks.celery_app beat --loglevel=info
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - OLLAMA_HOST=http://host.docker.internal:11434
+      - DATABASE_URL=postgresql+psycopg://cloudsentinel:cloudsentinel_secret@db:5432/cloudsentinel_db
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   frontend:
     build: ./frontend
     ports:
