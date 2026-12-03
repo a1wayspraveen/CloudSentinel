@@ -106,3 +106,70 @@ def get_audit_log(limit: int = 50) -> list:
 def has_permission(role: str, action: str) -> bool:
     """Check if a role has permission to perform an action."""
     return action in ROLES.get(role, set())
+
+"""Authentication using SQLAlchemy."""
+import hashlib
+import secrets
+from cloudsentinel.engine.database import SessionLocal, User, AuditLog, init_db
+
+ROLES = {
+    "admin":   {"scan", "view", "fix", "manage_users"},
+    "analyst": {"scan", "view", "fix"},
+    "viewer":  {"view"},
+}
+
+def _hash_password(password: str, salt: str = None) -> str:
+    if salt is None:
+        salt = secrets.token_hex(16)
+    hashed = hashlib.sha256((salt + password).encode()).hexdigest()
+    return f"{salt}${hashed}"
+
+def _verify_password(password: str, stored: str) -> bool:
+    salt, _ = stored.split("$")
+    return _hash_password(password, salt) == stored
+
+def create_user(username: str, password: str, role: str):
+    if role not in ROLES:
+        raise ValueError(f"Invalid role: {role}")
+    init_db()
+    db = SessionLocal()
+    try:
+        existing = db.query(User).filter(User.username == username).first()
+        if existing:
+            raise ValueError(f"User '{username}' already exists.")
+        db.add(User(username=username, password_hash=_hash_password(password), role=role))
+        db.commit()
+    finally:
+        db.close()
+
+def authenticate(username: str, password: str):
+    init_db()
+    db = SessionLocal()
+    try:
+        user = db.query(User).filter(User.username == username).first()
+        if user and _verify_password(password, user.password_hash):
+            return {"username": user.username, "role": user.role}
+        return None
+    finally:
+        db.close()
+
+def log_action(username: str, action: str, details: str = ""):
+    init_db()
+    db = SessionLocal()
+    try:
+        db.add(AuditLog(username=username, action=action, details=details))
+        db.commit()
+    finally:
+        db.close()
+
+def get_audit_log(limit: int = 50):
+    init_db()
+    db = SessionLocal()
+    try:
+        rows = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(limit).all()
+        return [(r.timestamp.isoformat(), r.username, r.action, r.details) for r in rows]
+    finally:
+        db.close()
+
+def has_permission(role: str, action: str) -> bool:
+    return action in ROLES.get(role, set())

@@ -13,7 +13,24 @@ from cloudsentinel.engine.graph_builder import build_graph
 from cloudsentinel.engine.scoring import score_path
 from cloudsentinel.engine.remediation import generate_fixes
 
-app = FastAPI(title="CloudSentinel API")
+from contextlib import asynccontextmanager
+from cloudsentinel.engine.database import init_db
+from cloudsentinel.engine.auth import create_user
+from sqlalchemy.exc import IntegrityError
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: create tables and seed default users
+    init_db()
+    try:
+        create_user("admin", "admin123", "admin")
+        create_user("analyst", "analyst123", "analyst")
+        create_user("viewer", "viewer123", "viewer")
+    except (ValueError, IntegrityError):
+        pass  # Users already exist — safe to ignore
+    yield
+
+app = FastAPI(title="CloudSentinel API", lifespan=lifespan)
 
 # Allow React (running on a different port) to talk to this API
 app.add_middleware(

@@ -1,13 +1,34 @@
 services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: cloudsentinel
+      POSTGRES_PASSWORD: cloudsentinel_secret
+      POSTGRES_DB: cloudsentinel_db
+      LANG: en_US.utf8
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloudsentinel -d cloudsentinel_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build: .
     ports:
       - "8000:8000"
-    # We use host.docker.internal to let the container talk to Ollama on your Windows machine
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
       - OLLAMA_HOST=http://host.docker.internal:11434
+      - DATABASE_URL=postgresql+psycopg://cloudsentinel:cloudsentinel_secret@db:5432/cloudsentinel_db
+    depends_on:
+      db:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -15,3 +36,6 @@ services:
       - "5173:80"
     depends_on:
       - backend
+
+volumes:
+  pgdata:

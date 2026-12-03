@@ -1,50 +1,26 @@
-"""Manages historical scan data using SQLite."""
-import sqlite3
-import json
-from datetime import datetime
-from pathlib import Path
-
-DB_PATH = Path(__file__).resolve().parent.parent.parent / "snapshots" / "history.db"
-
-def init_db():
-    """Create the scans table if it doesn't exist."""
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS scans (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp TEXT,
-            provider TEXT,
-            account_id TEXT,
-            highest_score INTEGER,
-            critical_paths INTEGER
-        )
-    """)
-    conn.commit()
-    conn.close()
+"""History tracking using SQLAlchemy."""
+from cloudsentinel.engine.database import SessionLocal, ScanRecord, init_db
 
 def save_scan(provider: str, account_id: str, highest_score: int, critical_paths: int):
-    """Save a scan result to the history database."""
     init_db()
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
-        INSERT INTO scans (timestamp, provider, account_id, highest_score, critical_paths)
-        VALUES (?, ?, ?, ?, ?)
-    """, (datetime.now().isoformat(), provider, account_id, highest_score, critical_paths))
-    conn.commit()
-    conn.close()
+    db = SessionLocal()
+    try:
+        record = ScanRecord(
+            provider=provider,
+            account_id=account_id,
+            highest_score=highest_score,
+            critical_paths=critical_paths
+        )
+        db.add(record)
+        db.commit()
+    finally:
+        db.close()
 
 def get_history(limit: int = 10):
-    """Fetch the last N scans for the trend graph."""
     init_db()
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT timestamp, highest_score, critical_paths 
-        FROM scans 
-        ORDER BY id DESC LIMIT ?
-    """, (limit,))
-    rows = cursor.fetchall()
-    conn.close()
-    return rows[::-1] # Reverse so oldest is first (for the graph)
+    db = SessionLocal()
+    try:
+        rows = db.query(ScanRecord).order_by(ScanRecord.id.desc()).limit(limit).all()
+        return [(r.timestamp.isoformat(), r.highest_score, r.critical_paths) for r in reversed(rows)]
+    finally:
+        db.close()
