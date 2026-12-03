@@ -21,6 +21,11 @@ Unlike traditional scanners that output flat lists of isolated misconfigurations
 - **AI Assistant (with Manager Mode)**: A local LLM that explains findings to both engineers and business managers.
 - **Enterprise RBAC & Audit Logs**: Role-based access control (Admin/Analyst/Viewer) with full audit trails.
 - **CI/CD Gate**: GitHub Action that blocks PRs if a CRITICAL (Score 75+) attack path is introduced.
+- **Continuous Monitoring**: Celery Beat scans your environment on a schedule (default: hourly).
+- **Async Background Scans**: Celery + Redis workers handle long scans without blocking the UI.
+- **Webhook / SIEM Alerts**: Notifications fire to Slack, Discord, or any SIEM endpoint when new critical paths appear.
+- **PostgreSQL Backend**: Production-grade storage for scan history, audit logs, and user accounts.
+- **RBAC & Audit Logs**: Admin/Analyst/Viewer roles with a full audit trail of every action.
 
 ## 🚀 Quick Start (Docker)
 
